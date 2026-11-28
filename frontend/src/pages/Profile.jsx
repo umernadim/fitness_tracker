@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   User,
@@ -13,7 +13,12 @@ import {
   CheckCircle,
   Save,
   Send,
-  MessageSquare
+  MessageSquare,
+  Camera,
+  Upload,
+  Image as ImageIcon,
+  RotateCcw,
+  AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useFitness } from '../context/FitnessContext';
@@ -21,10 +26,74 @@ import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Modal } from '../components/common/Modal';
 
+const DEFAULT_AVATAR =
+  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+
+const PRESET_AVATARS = [
+  {
+    name: 'Athlete 1',
+    url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    name: 'Athlete 2',
+    url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    name: 'Athlete 3',
+    url: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    name: 'Athlete 4',
+    url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80'
+  },
+  {
+    name: 'Athlete 5',
+    url: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=300&auto=format&fit=crop&q=80'
+  }
+];
+
+const compressImage = (file, maxWidth = 400, maxHeight = 400, quality = 0.85) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new window.Image();
+      img.src = event.target.result;
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+        } else {
+          if (height > maxHeight) {
+            width = Math.round((width * maxHeight) / height);
+            height = maxHeight;
+          }
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        resolve(dataUrl);
+      };
+      img.onerror = (err) => reject(err);
+    };
+    reader.onerror = (err) => reject(err);
+  });
+};
+
 export const Profile = () => {
   const navigate = useNavigate();
   const { user, updateProfile, logout } = useAuth();
   const { progressHistory } = useFitness();
+  const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
     name: user?.name || 'Alex Rivera',
@@ -37,10 +106,107 @@ export const Profile = () => {
   });
 
   const [isSavedAlert, setIsSavedAlert] = useState(false);
+  const [saveAlertMessage, setSaveAlertMessage] = useState('Profile changes saved successfully to your account!');
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
   const [isSupportModalOpen, setIsSupportModalOpen] = useState(false);
   const [supportMessage, setSupportMessage] = useState('');
+
+  // Profile Photo Modal States
+  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState(user?.avatar || DEFAULT_AVATAR);
+  const [photoUrlInput, setPhotoUrlInput] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [isSavingPhoto, setIsSavingPhoto] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setFormData((prev) => ({
+        ...prev,
+        name: user.name || prev.name,
+        email: user.email || prev.email,
+        gender: user.gender || prev.gender,
+        dob: user.dob || prev.dob,
+        height: user.height !== undefined ? user.height : prev.height,
+        weight: user.weight !== undefined ? user.weight : prev.weight,
+        bio: user.bio !== undefined ? user.bio : prev.bio
+      }));
+    }
+  }, [user]);
+
+  const handleOpenPhotoModal = () => {
+    setPhotoPreview(user?.avatar || DEFAULT_AVATAR);
+    setPhotoUrlInput('');
+    setPhotoError('');
+    setIsPhotoModalOpen(true);
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Please select a valid image file (PNG, JPG, WEBP).');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setPhotoError('Image file is too large. Please select an image under 10MB.');
+      return;
+    }
+
+    setPhotoError('');
+    try {
+      const resizedBase64 = await compressImage(file, 400, 400, 0.88);
+      setPhotoPreview(resizedBase64);
+    } catch (err) {
+      console.error('Error processing image:', err);
+      setPhotoError('Could not process the selected image. Please try another one.');
+    } finally {
+      // Clear input so same file can be selected again if desired
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  const handleApplyUrl = () => {
+    if (!photoUrlInput.trim()) {
+      setPhotoError('Please enter a valid image URL.');
+      return;
+    }
+    setPhotoError('');
+    setPhotoPreview(photoUrlInput.trim());
+  };
+
+  const handleSelectPreset = (url) => {
+    setPhotoError('');
+    setPhotoPreview(url);
+  };
+
+  const handleResetDefault = () => {
+    setPhotoError('');
+    setPhotoPreview(DEFAULT_AVATAR);
+  };
+
+  const handleSavePhoto = async () => {
+    if (!photoPreview) return;
+    setIsSavingPhoto(true);
+    setPhotoError('');
+    try {
+      await updateProfile({
+        avatar: photoPreview,
+        profilePicture: photoPreview
+      });
+      setIsPhotoModalOpen(false);
+      setSaveAlertMessage('Profile photo updated successfully!');
+      setIsSavedAlert(true);
+      setTimeout(() => setIsSavedAlert(false), 3500);
+    } catch (err) {
+      console.error('Failed to update photo:', err);
+      setPhotoError('Failed to save profile photo. Please try again.');
+    } finally {
+      setIsSavingPhoto(false);
+    }
+  };
 
   // BMI Calculation
   const heightM = (formData.height || 178) / 100;
@@ -58,6 +224,7 @@ export const Profile = () => {
       height: Number(formData.height),
       weight: Number(formData.weight)
     });
+    setSaveAlertMessage('Profile changes saved successfully to your account!');
     setIsSavedAlert(true);
     setTimeout(() => setIsSavedAlert(false), 3000);
   };
@@ -102,7 +269,7 @@ export const Profile = () => {
           }}
         >
           <CheckCircle size={18} />
-          <span>Profile changes saved successfully to your account!</span>
+          <span>{saveAlertMessage}</span>
         </div>
       )}
 
@@ -112,9 +279,106 @@ export const Profile = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Athlete Card */}
           <div className="profile-card">
-            <div className="profile-avatar-wrap">
-              <img src={user?.avatar} alt={user?.name} />
+            {/* Athlete Avatar with interactive Edit Badge & Hover */}
+            <div style={{ position: 'relative', display: 'inline-block', marginBottom: '8px' }}>
+              <div
+                className="profile-avatar-wrap"
+                style={{
+                  marginBottom: 0,
+                  cursor: 'pointer',
+                  position: 'relative'
+                }}
+                onClick={handleOpenPhotoModal}
+                title="Click to change profile photo"
+              >
+                <img
+                  src={user?.avatar || DEFAULT_AVATAR}
+                  alt={user?.name || 'Athlete'}
+                />
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    backgroundColor: 'rgba(6, 28, 27, 0.65)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: 0,
+                    transition: 'opacity 0.2s ease',
+                    borderRadius: '50%',
+                    color: '#fff',
+                    gap: '4px',
+                    cursor: 'pointer'
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.opacity = '1')}
+                  onMouseLeave={(e) => (e.currentTarget.style.opacity = '0')}
+                >
+                  <Camera size={22} color="var(--primary-teal)" />
+                  <span style={{ fontSize: '0.72rem', fontWeight: 600 }}>Change</span>
+                </div>
+              </div>
+
+              {/* Quick Camera Action Badge */}
+              <button
+                type="button"
+                onClick={handleOpenPhotoModal}
+                title="Update Profile Photo"
+                style={{
+                  position: 'absolute',
+                  bottom: '2px',
+                  right: '2px',
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--primary-teal)',
+                  color: '#061C1B',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: '2px solid var(--bg-card)',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.5)',
+                  transition: 'transform 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.1)')}
+                onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+              >
+                <Camera size={15} />
+              </button>
             </div>
+
+            {/* Change Photo Button */}
+            <button
+              type="button"
+              onClick={handleOpenPhotoModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                color: 'var(--primary-teal)',
+                backgroundColor: 'rgba(22, 184, 176, 0.1)',
+                border: '1px solid rgba(22, 184, 176, 0.3)',
+                borderRadius: 'var(--radius-full)',
+                padding: '4px 12px',
+                marginBottom: '10px',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.2)';
+                e.currentTarget.style.borderColor = 'var(--primary-teal)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.1)';
+                e.currentTarget.style.borderColor = 'rgba(22, 184, 176, 0.3)';
+              }}
+            >
+              <Camera size={13} />
+              <span>Change Photo</span>
+            </button>
 
             <span className="badge badge-teal" style={{ marginBottom: '8px' }}>
               <Sparkles size={12} /> {user?.membership || 'PRO Elite'}
@@ -234,9 +498,40 @@ export const Profile = () => {
         {/* Right Column: Editable Personal Information Form & Weight Snapshot */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           <div className="glass-card" style={{ padding: '28px' }}>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '20px' }}>
-              Personal Information
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+                Personal Information
+              </h2>
+              <button
+                type="button"
+                onClick={handleOpenPhotoModal}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 14px',
+                  borderRadius: 'var(--radius-md)',
+                  backgroundColor: 'rgba(22, 184, 176, 0.1)',
+                  border: '1px solid rgba(22, 184, 176, 0.3)',
+                  color: 'var(--primary-teal)',
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.2)';
+                  e.currentTarget.style.borderColor = 'var(--primary-teal)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.1)';
+                  e.currentTarget.style.borderColor = 'rgba(22, 184, 176, 0.3)';
+                }}
+              >
+                <Camera size={14} />
+                <span>Update Photo</span>
+              </button>
+            </div>
 
             <form onSubmit={handleSaveProfile}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '18px' }}>
@@ -386,6 +681,199 @@ export const Profile = () => {
           </div>
         </div>
       </div>
+
+      {/* Update Profile Photo Modal */}
+      <Modal
+        isOpen={isPhotoModalOpen}
+        onClose={() => setIsPhotoModalOpen(false)}
+        title="Update Athlete Profile Photo"
+        size="md"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={RotateCcw}
+              onClick={handleResetDefault}
+              style={{ fontSize: '0.8rem' }}
+            >
+              Reset Default
+            </Button>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsPhotoModalOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={Save}
+                onClick={handleSavePhoto}
+                disabled={isSavingPhoto}
+              >
+                {isSavingPhoto ? 'Saving...' : 'Save Photo'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* Circular Live Preview */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+            <div
+              style={{
+                width: '120px',
+                height: '120px',
+                borderRadius: '50%',
+                border: '4px solid var(--primary-teal)',
+                overflow: 'hidden',
+                boxShadow: '0 0 24px rgba(22, 184, 176, 0.45)',
+                backgroundColor: 'var(--bg-card-secondary)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={photoPreview || DEFAULT_AVATAR}
+                alt="Avatar preview"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => {
+                  e.target.src = DEFAULT_AVATAR;
+                }}
+              />
+            </div>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Live Avatar Preview
+            </span>
+          </div>
+
+          {photoError && (
+            <div
+              style={{
+                background: 'rgba(239, 68, 68, 0.15)',
+                border: '1px solid #EF4444',
+                color: '#F87171',
+                padding: '10px 14px',
+                borderRadius: 'var(--radius-md)',
+                fontSize: '0.82rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <AlertCircle size={16} />
+              <span>{photoError}</span>
+            </div>
+          )}
+
+          {/* Option 1: Upload from Device */}
+          <div>
+            <label className="form-label" style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Upload size={14} color="var(--primary-teal)" />
+              <span>Upload from Computer / Phone</span>
+            </label>
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept="image/png, image/jpeg, image/webp"
+              onChange={handleFileChange}
+              style={{ display: 'none' }}
+            />
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              style={{
+                border: '2px dashed var(--border-color)',
+                borderRadius: 'var(--radius-md)',
+                padding: '20px 16px',
+                textAlign: 'center',
+                cursor: 'pointer',
+                backgroundColor: 'rgba(22, 184, 176, 0.04)',
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = 'var(--primary-teal)';
+                e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.09)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = 'var(--border-color)';
+                e.currentTarget.style.backgroundColor = 'rgba(22, 184, 176, 0.04)';
+              }}
+            >
+              <Upload size={24} color="var(--primary-teal)" style={{ margin: '0 auto 8px' }} />
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Click to browse photo from device
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Supports PNG, JPG, or WEBP (Automatically optimized & compressed)
+              </div>
+            </div>
+          </div>
+
+          {/* Option 2: Image Web URL */}
+          <div>
+            <label className="form-label" style={{ marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <ImageIcon size={14} color="var(--primary-teal)" />
+              <span>Or Paste Image URL</span>
+            </label>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                type="url"
+                value={photoUrlInput}
+                onChange={(e) => setPhotoUrlInput(e.target.value)}
+                placeholder="https://example.com/avatar.jpg"
+                className="form-input"
+                style={{ flex: 1, fontSize: '0.85rem' }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleApplyUrl();
+                  }
+                }}
+              />
+              <Button variant="outline" size="sm" onClick={handleApplyUrl}>
+                Apply
+              </Button>
+            </div>
+          </div>
+
+          {/* Option 3: Choose Preset Avatar */}
+          <div>
+            <label className="form-label" style={{ marginBottom: '8px' }}>
+              Or Choose an Athlete Preset
+            </label>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              {PRESET_AVATARS.map((preset, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => handleSelectPreset(preset.url)}
+                  title={preset.name}
+                  style={{
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '50%',
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    border: photoPreview === preset.url ? '3px solid var(--primary-teal)' : '2px solid var(--border-color)',
+                    boxShadow: photoPreview === preset.url ? '0 0 10px rgba(22, 184, 176, 0.6)' : 'none',
+                    transform: photoPreview === preset.url ? 'scale(1.1)' : 'scale(1)',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  <img
+                    src={preset.url}
+                    alt={preset.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       {/* Contact Support Modal */}
       <Modal

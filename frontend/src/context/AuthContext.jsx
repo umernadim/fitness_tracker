@@ -62,8 +62,9 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       const msg =
         err.response?.data?.message ||
-        err.message ||
-        'Unable to connect to backend server. Please verify backend is running on port 5000.';
+        (err.message && err.message !== 'Network Error'
+          ? err.message
+          : 'Unable to connect to backend server. Please verify backend is running on port 5000.');
       return { success: false, message: msg };
     } finally {
       setLoading(false);
@@ -90,8 +91,9 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       const msg =
         err.response?.data?.message ||
-        err.message ||
-        'Registration error. Please check your information and try again.';
+        (err.message && err.message !== 'Network Error'
+          ? err.message
+          : 'Unable to connect to backend server. Please verify backend is running on port 5000.');
       return { success: false, message: msg };
     } finally {
       setLoading(false);

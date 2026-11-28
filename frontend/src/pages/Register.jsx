@@ -169,7 +169,7 @@ export const Register = () => {
           </div>
 
           <Button variant="primary" type="submit" size="lg" style={{ width: '100%' }} disabled={loading}>
-            {loading ? 'Creating Account...' : 'Create Athlete Account'}
+            {loading ? 'Creating Account...' : 'Create Account'}
           </Button>
         </form>
 

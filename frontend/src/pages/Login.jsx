@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Zap, Eye, EyeOff, Lock, Mail, ArrowRight, Sparkles } from 'lucide-react';
+import { Zap, Eye, EyeOff, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
@@ -9,10 +9,10 @@ export const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
 
-  const [email, setEmail] = useState('alex.rivera@fitnexus.io');
-  const [password, setPassword] = useState('••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -30,18 +30,6 @@ export const Login = () => {
       navigate('/dashboard');
     } else {
       setError(result.message || 'Invalid email or password.');
-    }
-  };
-
-  const handleDemoLogin = async () => {
-    setError('');
-    setLoading(true);
-    const result = await login('alex.rivera@fitnexus.io', 'password123');
-    setLoading(false);
-    if (result.success) {
-      navigate('/dashboard');
-    } else {
-      setError(result.message || 'Could not log in to demo account.');
     }
   };
 
@@ -66,28 +54,13 @@ export const Login = () => {
           </p>
         </div>
 
-        {/* 1-Click Demo Login Banner */}
-        <div className="auth-demo-box">
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--primary-teal)' }}>
-              ⚡ Quick Demo Mode
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Explore with pre-populated fitness data
-            </div>
-          </div>
-          <Button variant="primary" size="sm" onClick={handleDemoLogin}>
-            Instant Login
-          </Button>
-        </div>
-
         {error && (
           <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #EF4444', color: '#F87171', padding: '10px', borderRadius: 'var(--radius-md)', fontSize: '0.82rem', marginBottom: '16px' }}>
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} autoComplete="off">
           <Input
             label="Email Address"
             type="email"
@@ -95,6 +68,7 @@ export const Login = () => {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="athlete@fitnexus.io"
             icon={Mail}
+            autoComplete="off"
             required
           />
 
@@ -113,6 +87,7 @@ export const Login = () => {
                 placeholder="Enter your password"
                 className="form-input"
                 style={{ paddingRight: '42px' }}
+                autoComplete="new-password"
                 required
               />
               <button
@@ -133,12 +108,12 @@ export const Login = () => {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 style={{ accentColor: 'var(--primary-teal)' }}
               />
-              Remember my session
+              Remember me
             </label>
           </div>
 
           <Button variant="primary" type="submit" size="lg" style={{ width: '100%' }} disabled={loading}>
-            {loading ? 'Signing In...' : 'Sign In to Dashboard'}
+            {loading ? 'Signing In...' : 'Sign In'}
           </Button>
         </form>
 

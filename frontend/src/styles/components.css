@@ -126,7 +126,7 @@
   outline: none;
   border-color: var(--primary-teal);
   box-shadow: 0 0 0 3px rgba(22, 184, 176, 0.15);
-  background-color: #0b2e2d;
+  background-color: var(--bg-card);
 }
 
 .form-input::placeholder, .form-textarea::placeholder {

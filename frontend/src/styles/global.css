@@ -63,6 +63,80 @@
   --transition-smooth: 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ==========================================================================
+   Light Mode Theme Variables & Component Adaptations
+   ========================================================================== */
+[data-theme='light'],
+.theme-light {
+  /* Crisp, modern athletic light mode palette */
+  --bg-main: #F4F7F6;
+  --bg-sidebar: #FFFFFF;
+  --bg-navbar: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-card-secondary: #EDF3F2;
+  --bg-card-hover: #E3ECEB;
+
+  --text-primary: #0F2322;
+  --text-secondary: #425B59;
+  --text-muted: #728D8B;
+
+  --border-color: rgba(15, 35, 34, 0.09);
+  --border-hover: rgba(22, 184, 176, 0.45);
+
+  /* Shadows for light mode */
+  --shadow-sm: 0 1px 4px rgba(15, 35, 34, 0.05);
+  --shadow-md: 0 4px 16px rgba(15, 35, 34, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 35, 34, 0.12);
+  --shadow-teal: 0 4px 20px rgba(22, 184, 176, 0.2);
+
+  /* Metric Gradients */
+  --grad-teal: linear-gradient(135deg, rgba(22, 184, 176, 0.15) 0%, rgba(22, 184, 176, 0.03) 100%);
+  --grad-blue: linear-gradient(135deg, rgba(14, 165, 233, 0.15) 0%, rgba(14, 165, 233, 0.03) 100%);
+  --grad-orange: linear-gradient(135deg, rgba(249, 115, 22, 0.15) 0%, rgba(249, 115, 22, 0.03) 100%);
+  --grad-pink: linear-gradient(135deg, rgba(236, 72, 153, 0.15) 0%, rgba(236, 72, 153, 0.03) 100%);
+  --grad-purple: linear-gradient(135deg, rgba(139, 92, 246, 0.15) 0%, rgba(139, 92, 246, 0.03) 100%);
+}
+
+/* Light mode specific component adjustments */
+[data-theme='light'] .brand-text,
+.theme-light .brand-text {
+  background: linear-gradient(135deg, #0F2322 0%, #16B8B0 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-theme='light'] .welcome-section,
+.theme-light .welcome-section {
+  background: linear-gradient(135deg, rgba(22, 184, 176, 0.12) 0%, rgba(255, 255, 255, 0.95) 100%);
+  border-color: rgba(22, 184, 176, 0.25);
+}
+
+[data-theme='light'] .newsletter-card,
+.theme-light .newsletter-card {
+  background: linear-gradient(135deg, rgba(22, 184, 176, 0.16) 0%, #FFFFFF 100%);
+  border-color: rgba(22, 184, 176, 0.35);
+}
+
+[data-theme='light'] .pro-card,
+.theme-light .pro-card {
+  background: linear-gradient(135deg, rgba(22, 184, 176, 0.12) 0%, #EDF3F2 100%);
+}
+
+[data-theme='light'] .modal-overlay,
+.theme-light .modal-overlay {
+  background: rgba(15, 35, 34, 0.55);
+}
+
+[data-theme='light'] .glass-card:hover,
+.theme-light .glass-card:hover {
+  border-color: rgba(22, 184, 176, 0.4);
+}
+
+[data-theme='light'] .progress-bar-bg,
+.theme-light .progress-bar-bg {
+  background-color: rgba(15, 35, 34, 0.08);
+}
+
 /* Base reset */
 *, *::before, *::after {
   box-sizing: border-box;

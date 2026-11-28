@@ -3,7 +3,7 @@
  * Tests all endpoints, validation, authentication, and data isolation
  */
 
-const BASE_URL = 'http://localhost:3000/api';
+const BASE_URL = process.env.API_URL || 'http://localhost:5000/api';
 
 const runTests = async () => {
   console.log('\n======================================================');
@@ -189,6 +189,7 @@ const runTests = async () => {
     assert(updateWkRes.status === 200 && updateWkData.data.weight === 30, 'Update Workout Record');
 
     // 10. Nutrition CRUD & Summary Aggregation
+    const todayStr = new Date().toISOString().split('T')[0];
     const createMealRes = await fetch(`${BASE_URL}/nutrition`, {
       method: 'POST',
       headers: {
@@ -203,7 +204,7 @@ const runTests = async () => {
         protein: 48,
         carbohydrates: 55,
         fats: 12,
-        date: '2026-11-09',
+        date: todayStr,
       }),
     });
     const createMealData = await createMealRes.json();
@@ -211,7 +212,7 @@ const runTests = async () => {
     const mealId = createMealData.data._id;
 
     // Nutrition summary
-    const summaryRes = await fetch(`${BASE_URL}/nutrition/summary?date=2026-11-09`, {
+    const summaryRes = await fetch(`${BASE_URL}/nutrition/summary?date=${todayStr}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const summaryData = await summaryRes.json();

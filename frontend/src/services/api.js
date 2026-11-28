@@ -37,10 +37,22 @@ api.interceptors.response.use(
       // If 401 Unauthorized received on protected route, clean stored token
       console.warn('[API] Authorization token invalid or expired.');
       // Optional: don't immediately redirect on login/register endpoints
-      const isAuthPath = error.config.url.includes('/auth/login') || error.config.url.includes('/auth/register');
+      const isAuthPath = error.config?.url?.includes('/auth/login') || error.config?.url?.includes('/auth/register');
       if (!isAuthPath) {
         localStorage.removeItem('fitnexus_token');
         localStorage.removeItem('fitnexus_auth_user');
+      }
+    } else if (!error.response) {
+      // Surface meaningful error messages instead of generic Network Error
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        error.message = 'Request timed out. The FitNexus server took too long to respond.';
+      } else if (
+        error.message === 'Network Error' ||
+        error.code === 'ERR_NETWORK' ||
+        error.code === 'ECONNREFUSED' ||
+        error.message?.includes('ECONNREFUSED')
+      ) {
+        error.message = 'Unable to connect to the FitNexus server. Please ensure the backend is running on port 5000.';
       }
     }
     return Promise.reject(error);

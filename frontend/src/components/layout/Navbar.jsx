@@ -20,7 +20,7 @@ import { UserAvatar } from '../common/UserAvatar';
 
 export const Navbar = ({ onOpenMobile }) => {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, updatePreferences, logout } = useAuth();
   const { notifications, unreadNotificationsCount, markAsRead } = useFitness();
   const { theme, toggleTheme } = useTheme();
 
@@ -88,7 +88,13 @@ export const Navbar = ({ onOpenMobile }) => {
         <button
           type="button"
           className="nav-action-btn"
-          onClick={toggleTheme}
+          onClick={() => {
+            const nextTheme = theme === 'dark' ? 'light' : 'dark';
+            toggleTheme();
+            if (updatePreferences) {
+              updatePreferences({ theme: nextTheme });
+            }
+          }}
           title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
         >
           {theme === 'dark' ? <Moon size={19} /> : <Sun size={19} />}

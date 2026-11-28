@@ -42,10 +42,10 @@ export const Settings = () => {
 
   const accentPalette = [
     { name: 'Emerald Teal (Default)', hex: '#16B8B0' },
-    { name: 'Electric Cyan', hex: '#38BDF8' },
-    { name: 'Sunset Amber', hex: '#FB923C' },
-    { name: 'Neon Orchid', hex: '#F472B6' },
-    { name: 'Vibrant Lime', hex: '#10B981' }
+    { name: 'Electric Mint', hex: '#10E7A0' },
+    { name: 'Arctic Aqua', hex: '#00D2D3' },
+    { name: 'Athletic Volt', hex: '#A3E635' },
+    { name: 'Ocean Cobalt', hex: '#0EA5E9' }
   ];
 
   const handleToggle = (key) => {
@@ -118,33 +118,54 @@ export const Settings = () => {
                   Current: {theme === 'dark' ? 'Dark Fitness Studio' : 'High Contrast Light'}
                 </span>
               </div>
-              <Button variant="secondary" size="sm" onClick={toggleTheme} icon={theme === 'dark' ? Moon : Sun}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const nextTheme = theme === 'dark' ? 'light' : 'dark';
+                  toggleTheme();
+                  if (updatePreferences) {
+                    updatePreferences({ theme: nextTheme });
+                  }
+                }}
+                icon={theme === 'dark' ? Moon : Sun}
+              >
                 {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
               </Button>
             </div>
 
             <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
-              <strong style={{ display: 'block', fontSize: '0.92rem', marginBottom: '8px' }}>
-                Primary Brand Accent Color
-              </strong>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {accentPalette.map((col) => (
-                  <button
-                    key={col.hex}
-                    type="button"
-                    onClick={() => setAccentColor(col.hex)}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '50%',
-                      backgroundColor: col.hex,
-                      border: accentColor === col.hex ? '3px solid #fff' : '2px solid transparent',
-                      boxShadow: accentColor === col.hex ? '0 0 10px rgba(255,255,255,0.4)' : 'none',
-                      cursor: 'pointer'
-                    }}
-                    title={col.name}
-                  />
-                ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <strong style={{ fontSize: '0.92rem' }}>
+                  Primary Brand Accent Color
+                </strong>
+                <span style={{ fontSize: '0.78rem', color: 'var(--primary-teal)', fontWeight: 600 }}>
+                  {accentPalette.find(c => c.hex.toLowerCase() === accentColor?.toLowerCase())?.name || 'Custom'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {accentPalette.map((col) => {
+                  const isSelected = accentColor?.toLowerCase() === col.hex.toLowerCase();
+                  return (
+                    <button
+                      key={col.hex}
+                      type="button"
+                      onClick={() => setAccentColor(col.hex)}
+                      style={{
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '50%',
+                        backgroundColor: col.hex,
+                        border: isSelected ? '3px solid #fff' : '2px solid rgba(255,255,255,0.15)',
+                        boxShadow: isSelected ? `0 0 14px ${col.hex}88, 0 0 4px #fff` : 'none',
+                        transform: isSelected ? 'scale(1.12)' : 'scale(1)',
+                        transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
+                        cursor: 'pointer'
+                      }}
+                      title={col.name}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>
