@@ -133,8 +133,27 @@
 }
 
 [data-theme='light'] .progress-bar-bg,
-.theme-light .progress-bar-bg {
-  background-color: rgba(15, 35, 34, 0.08);
+.theme-light .progress-bar-bg,
+[data-theme='light'] .progress-track,
+.theme-light .progress-track {
+  background-color: rgba(15, 35, 34, 0.09);
+}
+
+[data-theme='light'] .circular-progress-bg,
+.theme-light .circular-progress-bg {
+  stroke: rgba(15, 35, 34, 0.09);
+}
+
+[data-theme='light'] .metric-trend-pill,
+.theme-light .metric-trend-pill {
+  background: rgba(15, 35, 34, 0.06);
+}
+
+[data-theme='light'] .btn-ghost:hover,
+.theme-light .btn-ghost:hover,
+[data-theme='light'] .modal-close-btn:hover,
+.theme-light .modal-close-btn:hover {
+  background: rgba(15, 35, 34, 0.06);
 }
 
 /* Base reset */
@@ -253,7 +272,7 @@ ul, ol {
 /* Animations */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 
 .fade-in {

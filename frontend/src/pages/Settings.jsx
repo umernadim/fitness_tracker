@@ -115,7 +115,7 @@ export const Settings = () => {
               <div>
                 <strong style={{ display: 'block', fontSize: '0.92rem' }}>Color Mode</strong>
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                  Current: {theme === 'dark' ? 'Dark Fitness Studio' : 'High Contrast Light'}
+                  Current: {theme === 'dark' ? 'Dark Fitness Studio' : 'Light Fitness Studio'}
                 </span>
               </div>
               <Button
@@ -128,9 +128,9 @@ export const Settings = () => {
                     updatePreferences({ theme: nextTheme });
                   }
                 }}
-                icon={theme === 'dark' ? Moon : Sun}
+                icon={theme === 'dark' ? Sun : Moon}
               >
-                {theme === 'dark' ? 'Dark Mode' : 'Light Mode'}
+                {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               </Button>
             </div>
 
@@ -150,14 +150,19 @@ export const Settings = () => {
                     <button
                       key={col.hex}
                       type="button"
-                      onClick={() => setAccentColor(col.hex)}
+                      onClick={() => {
+                        setAccentColor(col.hex);
+                        if (updatePreferences) {
+                          updatePreferences({ accentColor: col.hex });
+                        }
+                      }}
                       style={{
                         width: '34px',
                         height: '34px',
                         borderRadius: '50%',
                         backgroundColor: col.hex,
-                        border: isSelected ? '3px solid #fff' : '2px solid rgba(255,255,255,0.15)',
-                        boxShadow: isSelected ? `0 0 14px ${col.hex}88, 0 0 4px #fff` : 'none',
+                        border: isSelected ? '3px solid var(--text-primary)' : '2px solid var(--border-color)',
+                        boxShadow: isSelected ? `0 0 14px ${col.hex}88` : 'none',
                         transform: isSelected ? 'scale(1.12)' : 'scale(1)',
                         transition: 'transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease',
                         cursor: 'pointer'

@@ -97,7 +97,7 @@ export const Navbar = ({ onOpenMobile }) => {
           }}
           title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
         >
-          {theme === 'dark' ? <Moon size={19} /> : <Sun size={19} />}
+          {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
         </button>
 
         {/* Notifications Icon with Flyout */}
@@ -169,7 +169,12 @@ export const Navbar = ({ onOpenMobile }) => {
             className="user-profile-btn"
             onClick={() => setShowUserMenu(prev => !prev)}
           >
-            <UserAvatar src={user?.avatar} size={34} />
+            <UserAvatar
+              src={user?.avatar || user?.profilePicture}
+              name={user?.name}
+              alt={user?.name || 'Athlete'}
+              size={34}
+            />
             <div className="user-info-text">
               <span className="user-name-text">{user?.name || 'Alex Rivera'}</span>
               <span className="user-badge-text">{user?.membership || 'PRO Elite'}</span>

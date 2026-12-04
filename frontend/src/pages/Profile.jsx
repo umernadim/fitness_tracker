@@ -25,9 +25,7 @@ import { useFitness } from '../context/FitnessContext';
 import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Modal } from '../components/common/Modal';
-
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+import { UserAvatar } from '../components/common/UserAvatar';
 
 const PRESET_AVATARS = [
   {
@@ -96,13 +94,13 @@ export const Profile = () => {
   const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
-    name: user?.name || 'Alex Rivera',
-    email: user?.email || 'alex.rivera@fitnexus.io',
-    gender: user?.gender || 'Male',
-    dob: user?.dob || '1996-05-14',
-    height: user?.height || 178,
-    weight: user?.weight || 74.5,
-    bio: user?.bio || 'Fitness enthusiast striving for functional strength, athletic agility, and balanced holistic nutrition.'
+    name: user?.name || '',
+    email: user?.email || '',
+    gender: user?.gender || '',
+    dob: user?.dob || user?.dateOfBirth || '',
+    height: user?.height !== null && user?.height !== undefined ? user.height : '',
+    weight: user?.weight !== null && user?.weight !== undefined ? user.weight : '',
+    bio: user?.bio || ''
   });
 
   const [isSavedAlert, setIsSavedAlert] = useState(false);
@@ -113,29 +111,29 @@ export const Profile = () => {
   const [supportMessage, setSupportMessage] = useState('');
 
   // Profile Photo Modal States
+  const currentUserPhoto = user?.avatar || user?.profilePicture || null;
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState(user?.avatar || DEFAULT_AVATAR);
+  const [photoPreview, setPhotoPreview] = useState(currentUserPhoto);
   const [photoUrlInput, setPhotoUrlInput] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [isSavingPhoto, setIsSavingPhoto] = useState(false);
 
   useEffect(() => {
     if (user) {
-      setFormData((prev) => ({
-        ...prev,
-        name: user.name || prev.name,
-        email: user.email || prev.email,
-        gender: user.gender || prev.gender,
-        dob: user.dob || prev.dob,
-        height: user.height !== undefined ? user.height : prev.height,
-        weight: user.weight !== undefined ? user.weight : prev.weight,
-        bio: user.bio !== undefined ? user.bio : prev.bio
-      }));
+      setFormData({
+        name: user.name || '',
+        email: user.email || '',
+        gender: user.gender || '',
+        dob: user.dob || user.dateOfBirth || '',
+        height: user.height !== null && user.height !== undefined ? user.height : '',
+        weight: user.weight !== null && user.weight !== undefined ? user.weight : '',
+        bio: user.bio || ''
+      });
     }
   }, [user]);
 
   const handleOpenPhotoModal = () => {
-    setPhotoPreview(user?.avatar || DEFAULT_AVATAR);
+    setPhotoPreview(user?.avatar || user?.profilePicture || null);
     setPhotoUrlInput('');
     setPhotoError('');
     setIsPhotoModalOpen(true);
@@ -184,49 +182,90 @@ export const Profile = () => {
 
   const handleResetDefault = () => {
     setPhotoError('');
-    setPhotoPreview(DEFAULT_AVATAR);
+    setPhotoUrlInput('');
+    setPhotoPreview(null);
   };
 
   const handleSavePhoto = async () => {
-    if (!photoPreview) return;
     setIsSavingPhoto(true);
     setPhotoError('');
     try {
+      const nextPhoto = photoPreview || null;
       await updateProfile({
-        avatar: photoPreview,
-        profilePicture: photoPreview
+        avatar: nextPhoto,
+        profilePicture: nextPhoto
       });
       setIsPhotoModalOpen(false);
-      setSaveAlertMessage('Profile photo updated successfully!');
+      setSaveAlertMessage(
+        nextPhoto
+          ? 'Profile photo updated successfully!'
+          : 'Profile photo cleared. Default avatar placeholder active.'
+      );
       setIsSavedAlert(true);
       setTimeout(() => setIsSavedAlert(false), 3500);
     } catch (err) {
       console.error('Failed to update photo:', err);
-      setPhotoError('Failed to save profile photo. Please try again.');
+      setPhotoError(
+        err.response?.data?.message || 'Failed to save profile photo. Please try again.'
+      );
     } finally {
       setIsSavingPhoto(false);
     }
   };
 
-  // BMI Calculation
-  const heightM = (formData.height || 178) / 100;
-  const bmi = ((formData.weight || 74.5) / (heightM * heightM)).toFixed(1);
+  // BMI Calculation (only when valid height and weight are provided)
+  const heightNum = Number(formData.height);
+  const weightNum = Number(formData.weight);
+  const hasValidBmiInputs =
+    formData.height !== '' &&
+    formData.weight !== '' &&
+    !Number.isNaN(heightNum) &&
+    !Number.isNaN(weightNum) &&
+    heightNum > 0 &&
+    weightNum > 0;
+  const bmi = hasValidBmiInputs
+    ? (weightNum / Math.pow(heightNum / 100, 2)).toFixed(1)
+    : null;
+
+  const getBmiLabel = (bmiStr) => {
+    const val = Number(bmiStr);
+    if (val < 18.5) return 'Underweight Range';
+    if (val < 25) return 'Normal & Athletic Range';
+    if (val < 30) return 'Overweight Range';
+    return 'High BMI Range';
+  };
+
+  const memberSinceText = user?.joinDate
+    ? user.joinDate
+    : user?.createdAt
+      ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      : 'Recently Joined';
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    updateProfile({
-      ...formData,
-      height: Number(formData.height),
-      weight: Number(formData.weight)
-    });
-    setSaveAlertMessage('Profile changes saved successfully to your account!');
-    setIsSavedAlert(true);
-    setTimeout(() => setIsSavedAlert(false), 3000);
+    try {
+      await updateProfile({
+        name: formData.name,
+        email: formData.email,
+        gender: formData.gender || null,
+        dob: formData.dob || null,
+        dateOfBirth: formData.dob || null,
+        height: formData.height !== '' ? Number(formData.height) : null,
+        weight: formData.weight !== '' ? Number(formData.weight) : null,
+        bio: formData.bio || ''
+      });
+      setSaveAlertMessage('Profile changes saved successfully to your account!');
+      setIsSavedAlert(true);
+      setTimeout(() => setIsSavedAlert(false), 3000);
+    } catch (err) {
+      console.error('Failed to save profile:', err);
+      alert(err.response?.data?.message || 'Failed to save profile changes. Please try again.');
+    }
   };
 
   const handleNewsletterSubmit = (e) => {
@@ -291,9 +330,13 @@ export const Profile = () => {
                 onClick={handleOpenPhotoModal}
                 title="Click to change profile photo"
               >
-                <img
-                  src={user?.avatar || DEFAULT_AVATAR}
-                  alt={user?.name || 'Athlete'}
+                <UserAvatar
+                  src={currentUserPhoto}
+                  name={formData.name || user?.name}
+                  alt={formData.name || 'Athlete'}
+                  size={102}
+                  isOnline={false}
+                  borderWidth={0}
                 />
                 <div
                   style={{
@@ -391,28 +434,30 @@ export const Profile = () => {
               {formData.email}
             </span>
 
-            {/* Quick Metrics (Height, Weight, Age, BMI) */}
+            {/* Quick Metrics (Height, Weight, BMI) */}
             <div className="profile-stats-row">
               <div className="profile-stat-col">
                 <span>Height</span>
-                <strong>{formData.height} cm</strong>
+                <strong>{formData.height !== '' && formData.height !== null ? `${formData.height} cm` : '—'}</strong>
               </div>
               <div className="profile-stat-col">
                 <span>Weight</span>
-                <strong>{formData.weight} kg</strong>
+                <strong>{formData.weight !== '' && formData.weight !== null ? `${formData.weight} kg` : '—'}</strong>
               </div>
               <div className="profile-stat-col">
                 <span>BMI</span>
-                <strong style={{ color: 'var(--primary-teal)' }}>{bmi}</strong>
+                <strong style={{ color: bmi ? 'var(--primary-teal)' : 'var(--text-muted)' }}>
+                  {bmi || '—'}
+                </strong>
               </div>
             </div>
 
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 16px' }}>
-              "{formData.bio}"
+            <p style={{ fontSize: '0.82rem', color: formData.bio ? 'var(--text-secondary)' : 'var(--text-muted)', lineHeight: 1.5, margin: '0 0 16px' }}>
+              {formData.bio ? `"${formData.bio}"` : 'Add your bio & fitness objectives in Personal Information.'}
             </p>
 
             <div style={{ width: '100%', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Member since: {user?.joinDate || 'January 2024'}
+              Member since: {memberSinceText}
             </div>
           </div>
 
@@ -563,9 +608,11 @@ export const Profile = () => {
                     onChange={handleInputChange}
                     className="form-select"
                   >
+                    <option value="">Select Gender</option>
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
-                    <option value="Other">Non-Binary / Other</option>
+                    <option value="Non-Binary">Non-Binary</option>
+                    <option value="Other">Other</option>
                   </select>
                 </div>
 
@@ -575,7 +622,7 @@ export const Profile = () => {
                   type="date"
                   value={formData.dob}
                   onChange={handleInputChange}
-                  required
+                  placeholder="Select Date of Birth"
                 />
 
                 <Input
@@ -584,9 +631,9 @@ export const Profile = () => {
                   type="number"
                   value={formData.height}
                   onChange={handleInputChange}
+                  placeholder="Enter Height (cm)"
                   min="100"
                   max="250"
-                  required
                 />
               </div>
 
@@ -597,8 +644,10 @@ export const Profile = () => {
                   type="number"
                   value={formData.weight}
                   onChange={handleInputChange}
+                  placeholder="Enter Weight (kg)"
                   step="0.1"
-                  required
+                  min="20"
+                  max="400"
                 />
 
                 <div className="form-group">
@@ -609,11 +658,12 @@ export const Profile = () => {
                       border: '1px solid var(--border-color)',
                       borderRadius: 'var(--radius-md)',
                       padding: '10px 14px',
-                      color: 'var(--primary-teal)',
-                      fontWeight: 700
+                      color: bmi ? 'var(--primary-teal)' : 'var(--text-muted)',
+                      fontWeight: bmi ? 700 : 500,
+                      fontSize: bmi ? '0.92rem' : '0.84rem'
                     }}
                   >
-                    {bmi} (Normal & Athletic Range)
+                    {bmi ? `${bmi} (${getBmiLabel(bmi)})` : 'Complete your profile to calculate BMI'}
                   </div>
                 </div>
               </div>
@@ -625,6 +675,7 @@ export const Profile = () => {
                   name="bio"
                   value={formData.bio}
                   onChange={handleInputChange}
+                  placeholder="Tell us about your fitness objectives"
                   rows={4}
                   className="form-textarea"
                 />
@@ -651,33 +702,49 @@ export const Profile = () => {
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {progressHistory.slice(-4).reverse().map((rec) => (
-                <div
-                  key={rec.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 16px',
-                    background: 'var(--bg-card-secondary)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--border-color)'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <Calendar size={15} color="var(--text-muted)" />
-                    <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{rec.date}</span>
-                  </div>
+            {progressHistory.length === 0 ? (
+              <div
+                style={{
+                  padding: '20px',
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  fontSize: '0.85rem',
+                  background: 'var(--bg-card-secondary)',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px dashed var(--border-color)'
+                }}
+              >
+                No weight tracking history yet. Record your first entry in Progress Analytics.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {progressHistory.slice(-4).reverse().map((rec) => (
+                  <div
+                    key={rec.id || rec._id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 16px',
+                      background: 'var(--bg-card-secondary)',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-color)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                      <Calendar size={15} color="var(--text-muted)" />
+                      <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{rec.date}</span>
+                    </div>
 
-                  <div style={{ display: 'flex', gap: '16px', fontSize: '0.85rem' }}>
-                    <span>Weight: <strong style={{ color: 'var(--primary-teal)' }}>{rec.weight} kg</strong></span>
-                    {rec.bodyFat && <span>Body Fat: <strong style={{ color: 'var(--color-sky)' }}>{rec.bodyFat}%</strong></span>}
-                    {rec.waist && <span>Waist: <strong>{rec.waist} cm</strong></span>}
+                    <div style={{ display: 'flex', gap: '16px', fontSize: '0.85rem' }}>
+                      <span>Weight: <strong style={{ color: 'var(--primary-teal)' }}>{rec.weight} kg</strong></span>
+                      {rec.bodyFat > 0 && <span>Body Fat: <strong style={{ color: 'var(--color-sky)' }}>{rec.bodyFat}%</strong></span>}
+                      {rec.waist > 0 && <span>Waist: <strong>{rec.waist} cm</strong></span>}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -737,13 +804,16 @@ export const Profile = () => {
                 justifyContent: 'center',
               }}
             >
-              <img
-                src={photoPreview || DEFAULT_AVATAR}
+              <UserAvatar
+                src={photoPreview}
+                name={formData.name || user?.name}
                 alt="Avatar preview"
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                onError={(e) => {
-                  e.target.src = DEFAULT_AVATAR;
-                }}
+                size={112}
+                isOnline={false}
+                borderWidth={0}
+                onImageError={() =>
+                  setPhotoError('Could not load image from the provided URL.')
+                }
               />
             </div>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>

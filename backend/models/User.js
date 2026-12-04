@@ -29,52 +29,49 @@ const UserSchema = new mongoose.Schema(
     },
     gender: {
       type: String,
-      enum: ['Male', 'Female', 'Non-Binary', 'Other'],
-      default: 'Male',
+      enum: ['Male', 'Female', 'Non-Binary', 'Other', null, ''],
+      default: null,
     },
     dateOfBirth: {
       type: String,
-      default: '1996-05-14',
+      default: null,
     },
     dob: {
       type: String,
-      default: '1996-05-14',
+      default: null,
     },
     height: {
       type: Number,
-      default: 178, // in cm
+      default: null, // in cm
     },
     weight: {
       type: Number,
-      default: 74.5, // in kg
+      default: null, // in kg
     },
     startingWeight: {
       type: Number,
-      default: 79.3,
+      default: null,
     },
     targetWeight: {
       type: Number,
-      default: 72.0,
+      default: null,
     },
     bodyFat: {
       type: Number,
-      default: 14.8,
+      default: null,
     },
     bio: {
       type: String,
-      default:
-        'Fitness enthusiast striving for functional strength, athletic agility, and balanced holistic nutrition.',
+      default: '',
       maxlength: [300, 'Bio cannot exceed 300 characters'],
     },
     avatar: {
       type: String,
-      default:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+      default: null,
     },
     profilePicture: {
       type: String,
-      default:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
+      default: null,
     },
     membership: {
       type: String,
@@ -82,7 +79,32 @@ const UserSchema = new mongoose.Schema(
     },
     streak: {
       type: Number,
-      default: 1,
+      default: 0,
+    },
+    dailyTracking: {
+      date: {
+        type: String,
+        default: () => new Date().toISOString().split('T')[0],
+      },
+      steps: { type: Number, default: 0 },
+      waterMl: { type: Number, default: 0 },
+      heartRate: { type: Number, default: null },
+      heartRateHistory: {
+        type: [
+          {
+            time: String,
+            hr: Number,
+          },
+        ],
+        default: [],
+      },
+      sleepMinutes: { type: Number, default: null },
+    },
+    dailyTargets: {
+      steps: { type: Number, default: 10000 },
+      waterMl: { type: Number, default: 3000 },
+      calories: { type: Number, default: 2400 },
+      workoutMins: { type: Number, default: 45 },
     },
     reminders: {
       workout: { type: Boolean, default: true },

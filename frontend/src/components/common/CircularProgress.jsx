@@ -27,7 +27,6 @@ export const CircularProgress = ({
       >
         <circle
           className="circular-progress-bg"
-          stroke="rgba(255, 255, 255, 0.08)"
           strokeWidth={strokeWidth}
           fill="transparent"
           r={radius}

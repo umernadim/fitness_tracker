@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Footprints,
@@ -42,13 +42,22 @@ import { ChartCard } from '../components/common/ChartCard';
 import { CircularProgress } from '../components/common/CircularProgress';
 import { WorkoutCard } from '../components/workouts/WorkoutCard';
 import {
-  weeklyActivityData,
-  fitnessDistributionData,
-  fitnessSummaryCards,
   workoutCategories,
   bestExercises,
   recommendedWorkout
 } from '../data/mockData';
+
+const CATEGORY_COLORS = {
+  Gym: '#16B8B0',
+  Strength: '#16B8B0',
+  'Upper Body': '#16B8B0',
+  Cardio: '#38BDF8',
+  Running: '#38BDF8',
+  Yoga: '#FB923C',
+  Stretching: '#FB923C',
+  Boxing: '#F472B6',
+  HIIT: '#F472B6',
+};
 
 export const Dashboard = () => {
   const navigate = useNavigate();
@@ -58,11 +67,195 @@ export const Dashboard = () => {
     logWater,
     logSteps,
     workouts,
+    userWorkouts,
+    loggedMeals,
+    progressHistory,
+    dashboardData,
     setSelectedWorkout,
     setActiveSession
   } = useFitness();
 
   const [selectedCategory, setSelectedCategory] = useState('all');
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Today's logged meals count for empty-state indicator
+  const todayMealCount = useMemo(
+    () => loggedMeals.filter((m) => !m.date || m.date === todayStr).length,
+    [loggedMeals, todayStr]
+  );
+
+  // Completed user workouts
+  const completedWorkouts = useMemo(
+    () => userWorkouts.filter((w) => w.completed !== false),
+    [userWorkouts]
+  );
+
+  // Weekly Workout Activity (last 7 days derived from actual user workouts)
+  const weeklyActivity = useMemo(() => {
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const targetMins = dashboardData?.dailyTargets?.workoutMins ?? 45;
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateString = d.toISOString().split('T')[0];
+      const dayWorkouts = completedWorkouts.filter((w) => (w.date || todayStr) === dateString);
+      const workoutMins = dayWorkouts.reduce((sum, w) => sum + Number(w.duration || 0), 0);
+      days.push({
+        date: dateString,
+        day: dayNames[d.getDay()],
+        workoutMins,
+        targetMins,
+        calories: workoutMins * 8,
+      });
+    }
+    return days;
+  }, [completedWorkouts, dashboardData, todayStr]);
+
+  const totalWeeklyMinutes = useMemo(
+    () => weeklyActivity.reduce((sum, d) => sum + d.workoutMins, 0),
+    [weeklyActivity]
+  );
+  const avgWeeklyMinutes = Math.round(totalWeeklyMinutes / 7);
+
+  // Activity Distribution calculated from actual completed workouts
+  const activityDistribution = useMemo(() => {
+    if (completedWorkouts.length === 0) return [];
+    const totals = {};
+    completedWorkouts.forEach((w) => {
+      const cat = (w.category || 'Gym').trim();
+      totals[cat] = (totals[cat] || 0) + 1;
+    });
+    const totalCount = completedWorkouts.length;
+    const fallbackColors = ['#16B8B0', '#38BDF8', '#FB923C', '#F472B6', '#A78BFA'];
+    return Object.entries(totals)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count], idx) => ({
+        name,
+        count,
+        value: Math.round((count / totalCount) * 100),
+        color: CATEGORY_COLORS[name] || fallbackColors[idx % fallbackColors.length],
+      }));
+  }, [completedWorkouts]);
+
+  // Fitness Summary Cards derived strictly from actual user records
+  const summaryCards = useMemo(() => {
+    // 1. Running / Cardio Distance
+    const runningSessions = completedWorkouts.filter((w) => {
+      const cat = (w.category || '').toLowerCase();
+      const text = `${w.workoutName || ''} ${w.exerciseName || ''}`.toLowerCase();
+      return (
+        cat === 'cardio' ||
+        cat === 'running' ||
+        /\b(run|running|jog|sprint|5k|10k|treadmill)\b/.test(text)
+      );
+    });
+    const runningKm = Number(
+      runningSessions
+        .reduce((sum, w) => sum + Number(w.distanceKm || Number(w.duration || 0) * 0.15), 0)
+        .toFixed(1)
+    );
+
+    // 2. Sleep Quality (from user daily tracking)
+    const sleepMins = metrics.sleepMinutes ?? dashboardData?.dailyTracking?.sleepMinutes ?? null;
+    const sleepValue =
+      sleepMins !== null && sleepMins !== undefined
+        ? `${Math.floor(sleepMins / 60)}h ${sleepMins % 60}m`
+        : 'No data';
+    const sleepSubtext =
+      sleepMins !== null && sleepMins !== undefined ? 'Recorded sleep duration' : 'No data available';
+    const sleepProgress =
+      sleepMins !== null && sleepMins !== undefined
+        ? Math.min(100, Math.round((sleepMins / 480) * 100))
+        : 0;
+
+    // 3. Weight Lifting Sessions
+    const liftingSessions = completedWorkouts.filter((w) => {
+      const cat = (w.category || '').toLowerCase();
+      return (
+        ['gym', 'strength', 'upper body', 'lower body'].includes(cat) ||
+        Number(w.weight || 0) > 0
+      );
+    });
+    const liftingVolume = liftingSessions.reduce(
+      (sum, w) => sum + Number(w.sets || 0) * Number(w.reps || 0) * Number(w.weight || 0),
+      0
+    );
+
+    // 4. Weight Delta
+    const sortedProgress = [...progressHistory].sort((a, b) =>
+      (a.date || '').localeCompare(b.date || '')
+    );
+    const hasProgress = sortedProgress.length > 0;
+    const latestWeight = hasProgress
+      ? Number(sortedProgress[sortedProgress.length - 1].weight)
+      : (user?.weight ?? null);
+    const startWeight = hasProgress
+      ? Number(user?.startingWeight ?? sortedProgress[0].weight)
+      : (user?.startingWeight ?? user?.weight ?? null);
+
+    let weightDeltaValue = 'No data';
+    let weightDeltaSubtext = 'No progress data available';
+    let weightDeltaProgress = 0;
+
+    if (hasProgress && latestWeight !== null && startWeight !== null) {
+      const delta = Number((latestWeight - startWeight).toFixed(1));
+      weightDeltaValue = `${delta > 0 ? '+' : ''}${delta} kg`;
+      weightDeltaSubtext =
+        sortedProgress.length === 1 && delta === 0
+          ? `Baseline: ${latestWeight} kg`
+          : `Current: ${latestWeight} kg`;
+      if (user?.targetWeight && startWeight !== user.targetWeight) {
+        const totalToLose = Math.abs(startWeight - user.targetWeight);
+        const achieved = Math.abs(startWeight - latestWeight);
+        weightDeltaProgress = totalToLose > 0 ? Math.min(100, Math.round((achieved / totalToLose) * 100)) : 0;
+      } else {
+        weightDeltaProgress = 100;
+      }
+    }
+
+    return [
+      {
+        id: 'sum-running',
+        title: 'Running',
+        color: '#38BDF8',
+        value: `${runningKm} km`,
+        subtext:
+          runningSessions.length > 0
+            ? `${runningSessions.length} cardio session${runningSessions.length === 1 ? '' : 's'}`
+            : 'No runs recorded yet',
+        progress: runningKm > 0 ? Math.min(100, Math.round((runningKm / 20) * 100)) : 0,
+      },
+      {
+        id: 'sum-sleeping',
+        title: 'Sleep Quality',
+        color: '#A78BFA',
+        value: sleepValue,
+        subtext: sleepSubtext,
+        progress: sleepProgress,
+      },
+      {
+        id: 'sum-lifting',
+        title: 'Weight Lifting',
+        color: '#16B8B0',
+        value: `${liftingSessions.length} Session${liftingSessions.length === 1 ? '' : 's'}`,
+        subtext: `Total Volume: ${liftingVolume.toLocaleString()} kg`,
+        progress:
+          liftingSessions.length > 0
+            ? Math.min(100, Math.round((liftingSessions.length / 5) * 100))
+            : 0,
+      },
+      {
+        id: 'sum-weightloss',
+        title: 'Weight Delta',
+        color: '#FB923C',
+        value: weightDeltaValue,
+        subtext: weightDeltaSubtext,
+        progress: weightDeltaProgress,
+      },
+    ];
+  }, [completedWorkouts, metrics.sleepMinutes, dashboardData, progressHistory, user]);
 
   // Filtered workouts for the popular section
   const filteredWorkouts = workouts.filter((w) => {
@@ -80,6 +273,10 @@ export const Dashboard = () => {
     year: 'numeric'
   });
 
+  const streakDays = user?.streak ?? 0;
+  const hasHeartRateData =
+    metrics.heartRate.current !== null && metrics.heartRate.current !== undefined;
+
   // Custom Dark Recharts Tooltip
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -94,10 +291,10 @@ export const Dashboard = () => {
             fontSize: '0.8rem'
           }}
         >
-          <p style={{ fontWeight: 700, color: '#fff', marginBottom: '4px' }}>{label}</p>
+          <p style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>{label}</p>
           {payload.map((item, index) => (
             <p key={index} style={{ color: item.color || 'var(--primary-teal)', margin: 0 }}>
-              {item.name}: <strong>{item.value} {item.name.includes('Mins') ? 'mins' : item.name.includes('calories') ? 'kcal' : ''}</strong>
+              {item.name}: <strong>{item.value} {item.name.includes('Duration') || item.name.includes('Mins') ? 'mins' : item.name.includes('calories') ? 'kcal' : '%'}</strong>
             </p>
           ))}
         </div>
@@ -112,10 +309,18 @@ export const Dashboard = () => {
       <section className="welcome-section">
         <div className="welcome-info">
           <h1>
-            Welcome back, {user?.name || 'Alex'}! <span>⚡</span>
+            Welcome back, {user?.name || 'Athlete'}! <span>⚡</span>
           </h1>
           <p className="welcome-sub">
-            Consistency is your superpower! You are on a <strong>{user?.streak || 24}-day active streak</strong>. Keep up the high standard.
+            {streakDays > 0 ? (
+              <>
+                Consistency is your superpower! You are on a <strong>{streakDays}-day active streak</strong>. Keep up the high standard.
+              </>
+            ) : (
+              <>
+                Your personal fitness workspace is ready! Log your first workout, meal, or water intake to start building your streak.
+              </>
+            )}
           </p>
         </div>
 
@@ -135,6 +340,7 @@ export const Dashboard = () => {
           icon={Footprints}
           colorScheme="teal"
           trend={metrics.steps.trend}
+          trendType={metrics.steps.current > 0 ? 'positive' : 'neutral'}
           progressValue={metrics.steps.current}
           progressMax={metrics.steps.goal}
           type="bar"
@@ -159,6 +365,7 @@ export const Dashboard = () => {
           icon={Droplet}
           colorScheme="blue"
           trend={metrics.water.trend}
+          trendType={metrics.water.current > 0 ? 'positive' : 'neutral'}
           progressValue={metrics.water.current}
           progressMax={metrics.water.goal}
           type="circle"
@@ -182,7 +389,12 @@ export const Dashboard = () => {
           target={`${metrics.calories.target} target`}
           icon={Flame}
           colorScheme="orange"
-          trend={`${metrics.calories.remaining} kcal left`}
+          trend={
+            todayMealCount === 0
+              ? 'No meals recorded today'
+              : `${metrics.calories.remaining} kcal left`
+          }
+          trendType={todayMealCount > 0 ? 'positive' : 'neutral'}
           progressValue={metrics.calories.consumed}
           progressMax={metrics.calories.target}
           type="bar"
@@ -191,34 +403,61 @@ export const Dashboard = () => {
         {/* Metric 4: Heart Rate */}
         <MetricCard
           title="Resting Heart Rate"
-          value={metrics.heartRate.current}
-          unit={metrics.heartRate.unit}
-          target={`${metrics.heartRate.status}`}
+          value={hasHeartRateData ? metrics.heartRate.current : 'No Data'}
+          unit={hasHeartRateData ? metrics.heartRate.unit : ''}
+          target={hasHeartRateData ? metrics.heartRate.status : 'No heart rate data available'}
           icon={HeartPulse}
           colorScheme="pink"
-          trend={`Peak ${metrics.heartRate.peak} BPM`}
+          trend={
+            hasHeartRateData
+              ? `Peak ${metrics.heartRate.peak || metrics.heartRate.current} BPM`
+              : 'No readings yet'
+          }
+          trendType={hasHeartRateData ? 'positive' : 'neutral'}
           type="chart"
           chartComponent={
-            <div style={{ height: '54px', width: '100%', marginTop: '6px' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={metrics.heartRate.sparkline}>
-                  <defs>
-                    <linearGradient id="hrGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F472B6" stopOpacity={0.6} />
-                      <stop offset="95%" stopColor="#F472B6" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <Area
-                    type="monotone"
-                    dataKey="hr"
-                    stroke="#F472B6"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#hrGrad)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            hasHeartRateData && metrics.heartRate.sparkline?.length > 0 ? (
+              <div style={{ height: '54px', width: '100%', marginTop: '6px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={metrics.heartRate.sparkline}>
+                    <defs>
+                      <linearGradient id="hrGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#F472B6" stopOpacity={0.6} />
+                        <stop offset="95%" stopColor="#F472B6" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <Area
+                      type="monotone"
+                      dataKey="hr"
+                      stroke="#F472B6"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#hrGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div
+                style={{
+                  height: '54px',
+                  width: '100%',
+                  marginTop: '6px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px dashed rgba(244, 114, 182, 0.28)',
+                  background: 'rgba(244, 114, 182, 0.05)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 10px',
+                  fontSize: '0.74rem',
+                  color: 'var(--text-muted)',
+                  textAlign: 'center'
+                }}
+              >
+                No heart rate data available
+              </div>
+            )
           }
         />
       </section>
@@ -229,91 +468,148 @@ export const Dashboard = () => {
         <ChartCard
           title="Weekly Workout Activity"
           icon={TrendingUp}
-          subtitle="Workout duration (minutes) tracked from Monday to Sunday"
+          subtitle="Workout duration (minutes) across the last 7 days"
           action={
             <span style={{ fontSize: '0.8rem', color: 'var(--primary-teal)', fontWeight: 600 }}>
-              Average: 51 min/day
+              Average: {avgWeeklyMinutes} min/day
             </span>
           }
         >
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={weeklyActivityData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <XAxis dataKey="day" stroke="var(--text-muted)" fontSize={12} tickLine={false} />
-              <YAxis stroke="var(--text-muted)" fontSize={12} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <Bar
-                dataKey="workoutMins"
-                name="Duration"
-                fill="var(--primary-teal)"
-                radius={[6, 6, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          <div style={{ position: 'relative', width: '100%', height: '260px' }}>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={weeklyActivity} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <XAxis dataKey="day" stroke="var(--text-muted)" fontSize={12} tickLine={false} />
+                <YAxis stroke="var(--text-muted)" fontSize={12} tickLine={false} allowDecimals={false} />
+                <Tooltip content={<CustomTooltip />} />
+                <Bar
+                  dataKey="workoutMins"
+                  name="Duration"
+                  fill="var(--primary-teal)"
+                  radius={[6, 6, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+
+            {totalWeeklyMinutes === 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none',
+                  textAlign: 'center',
+                  padding: '16px'
+                }}
+              >
+                <span
+                  style={{
+                    background: 'var(--bg-card-secondary)',
+                    border: '1px dashed var(--border-color)',
+                    borderRadius: 'var(--radius-md)',
+                    padding: '8px 14px',
+                    fontSize: '0.82rem',
+                    color: 'var(--text-secondary)'
+                  }}
+                >
+                  No workout activity yet. Start your first workout!
+                </span>
+              </div>
+            )}
+          </div>
         </ChartCard>
 
         {/* Doughnut Chart: Fitness Progress Distribution */}
         <ChartCard
           title="Activity Distribution"
           icon={Sparkles}
-          subtitle="Discipline breakdown for this week"
+          subtitle="Discipline breakdown from your logged workouts"
         >
-          <div style={{ display: 'flex', alignItems: 'center', height: '100%', justifyContent: 'space-between' }}>
-            <div style={{ width: '55%', height: '220px', position: 'relative' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={fitnessDistributionData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={75}
-                    paddingAngle={4}
-                    dataKey="value"
-                  >
-                    {fitnessDistributionData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '50%',
-                  left: '50%',
-                  transform: 'translate(-50%, -50%)',
-                  textAlign: 'center',
-                  pointerEvents: 'none'
-                }}
-              >
-                <span style={{ fontSize: '1.2rem', fontWeight: 800, color: '#fff', fontFamily: 'var(--font-heading)' }}>
-                  100%
-                </span>
-                <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  Volume
-                </span>
+          {activityDistribution.length === 0 ? (
+            <div
+              style={{
+                height: '240px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                padding: '20px',
+                gap: '8px',
+                background: 'var(--bg-card-secondary)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px dashed var(--border-color)'
+              }}
+            >
+              <Dumbbell size={28} color="var(--primary-teal)" style={{ opacity: 0.7 }} />
+              <p style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+                No workout activity recorded yet.
+              </p>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Your fitness progress will appear here once you log a workout.
+              </span>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', height: '100%', justifyContent: 'space-between' }}>
+              <div style={{ width: '55%', height: '220px', position: 'relative' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={activityDistribution}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={55}
+                      outerRadius={75}
+                      paddingAngle={4}
+                      dataKey="value"
+                    >
+                      {activityDistribution.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    transform: 'translate(-50%, -50%)',
+                    textAlign: 'center',
+                    pointerEvents: 'none'
+                  }}
+                >
+                  <span style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>
+                    {completedWorkouts.length}
+                  </span>
+                  <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                    Sessions
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ width: '42%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {activityDistribution.map((item, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: item.color }} />
+                      <span style={{ color: 'var(--text-secondary)' }}>{item.name}</span>
+                    </div>
+                    <strong style={{ color: 'var(--text-primary)' }}>{item.value}%</strong>
+                  </div>
+                ))}
               </div>
             </div>
-
-            <div style={{ width: '42%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {fitnessDistributionData.map((item, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: item.color }} />
-                    <span style={{ color: 'var(--text-secondary)' }}>{item.name}</span>
-                  </div>
-                  <strong style={{ color: 'var(--text-primary)' }}>{item.value}%</strong>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </ChartCard>
       </section>
 
-      {/* 4. Fitness Summary Cards (Running, Sleeping, Weight Lifting, Weight Loss) */}
+      {/* 4. Fitness Summary Cards (Running, Sleeping, Weight Lifting, Weight Delta) */}
       <section className="fitness-summary-grid">
-        {fitnessSummaryCards.map((item) => (
+        {summaryCards.map((item) => (
           <div key={item.id} className="summary-card">
             <div className="summary-card-left">
               <div

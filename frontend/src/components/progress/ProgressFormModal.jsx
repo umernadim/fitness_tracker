@@ -6,12 +6,12 @@ import { Input } from '../common/Input';
 export const ProgressFormModal = ({ isOpen, onClose, onSubmit }) => {
   const [formData, setFormData] = useState({
     date: new Date().toISOString().split('T')[0],
-    weight: 74.5,
-    chest: 105,
-    waist: 81.5,
-    hips: 95,
-    arms: 38,
-    bodyFat: 14.8,
+    weight: '',
+    chest: '',
+    waist: '',
+    hips: '',
+    arms: '',
+    bodyFat: '',
     notes: ''
   });
 
@@ -29,11 +29,21 @@ export const ProgressFormModal = ({ isOpen, onClose, onSubmit }) => {
     onSubmit({
       ...formData,
       weight: Number(formData.weight),
-      chest: Number(formData.chest),
-      waist: Number(formData.waist),
-      hips: Number(formData.hips),
-      arms: Number(formData.arms),
-      bodyFat: Number(formData.bodyFat)
+      chest: formData.chest !== '' ? Number(formData.chest) : 0,
+      waist: formData.waist !== '' ? Number(formData.waist) : 0,
+      hips: formData.hips !== '' ? Number(formData.hips) : 0,
+      arms: formData.arms !== '' ? Number(formData.arms) : 0,
+      bodyFat: formData.bodyFat !== '' ? Number(formData.bodyFat) : 0
+    });
+    setFormData({
+      date: new Date().toISOString().split('T')[0],
+      weight: '',
+      chest: '',
+      waist: '',
+      hips: '',
+      arms: '',
+      bodyFat: '',
+      notes: ''
     });
     onClose();
   };

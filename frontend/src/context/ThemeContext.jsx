@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { getStorageItem, setStorageItem } from '../utils/localStorage';
+import { useAuth } from './AuthContext';
 
 const ThemeContext = createContext();
 
@@ -33,9 +34,48 @@ const hexToRgb = (hex) => {
 };
 
 export const ThemeProvider = ({ children }) => {
+  const { user, isAuthenticated } = useAuth();
+  const activeUserId = user?._id || user?.id || null;
+  const syncedUserKeyRef = useRef(null);
+
   const [settings, setSettings] = useState(() => {
-    return getStorageItem(STORAGE_KEY_THEME, defaultThemeSettings);
+    const stored = getStorageItem(STORAGE_KEY_THEME, defaultThemeSettings);
+    const authUser = getStorageItem('fitnexus_auth_user', null);
+    if (authUser?.preferences?.theme) {
+      return {
+        ...stored,
+        theme: authUser.preferences.theme,
+        accentColor: authUser.preferences.accentColor || stored.accentColor || '#16B8B0'
+      };
+    }
+    return stored;
   });
+
+  // Sync theme & accent color whenever authenticated user changes or logs out
+  useEffect(() => {
+    if (!isAuthenticated || !activeUserId) {
+      syncedUserKeyRef.current = null;
+      setSettings((prev) => ({
+        ...prev,
+        theme: 'dark',
+        accentColor: '#16B8B0'
+      }));
+      return;
+    }
+
+    const userTheme = user?.preferences?.theme || 'dark';
+    const userAccent = user?.preferences?.accentColor || '#16B8B0';
+    const syncKey = `${activeUserId}:${userTheme}:${userAccent}`;
+
+    if (syncedUserKeyRef.current !== syncKey) {
+      syncedUserKeyRef.current = syncKey;
+      setSettings((prev) => ({
+        ...prev,
+        theme: userTheme,
+        accentColor: userAccent
+      }));
+    }
+  }, [isAuthenticated, activeUserId, user?.preferences?.theme, user?.preferences?.accentColor]);
 
   useEffect(() => {
     setStorageItem(STORAGE_KEY_THEME, settings);

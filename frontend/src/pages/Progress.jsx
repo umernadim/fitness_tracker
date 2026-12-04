@@ -30,7 +30,6 @@ import { useAuth } from '../context/AuthContext';
 import { ProgressFormModal } from '../components/progress/ProgressFormModal';
 import { ChartCard } from '../components/common/ChartCard';
 import { Button } from '../components/common/Button';
-import { fitnessDistributionData } from '../data/mockData';
 
 export const Progress = () => {
   const { user } = useAuth();
@@ -43,34 +42,42 @@ export const Progress = () => {
 
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
 
-  // Latest record calculations
-  const latest = progressHistory[progressHistory.length - 1] || {
-    weight: 74.5,
-    chest: 105,
-    waist: 81.5,
-    hips: 95,
-    arms: 38,
-    bodyFat: 14.8
-  };
+  const sortedProgress = useMemo(
+    () => [...progressHistory].sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+    [progressHistory]
+  );
 
-  const startingWeight = user?.startingWeight || 79.3;
-  const targetWeight = user?.targetWeight || 72.0;
-  const currentWeight = latest.weight;
-  const weightChange = (currentWeight - startingWeight).toFixed(1);
+  // Latest record calculations (null/empty when no records exist)
+  const latest = sortedProgress[sortedProgress.length - 1] || null;
+  const startingWeight =
+    sortedProgress.length > 0
+      ? (user?.startingWeight ?? sortedProgress[0].weight)
+      : (user?.startingWeight ?? user?.weight ?? null);
+  const targetWeight = user?.targetWeight ?? null;
+  const currentWeight = latest ? latest.weight : (user?.weight ?? null);
+  const weightChange =
+    currentWeight !== null && startingWeight !== null
+      ? Number((currentWeight - startingWeight).toFixed(1))
+      : null;
 
-  // Workout analytics calculations
-  const totalWorkouts = userWorkouts.length + 32;
-  const totalHours = Math.round((userWorkouts.reduce((acc, w) => acc + w.duration, 0) + 1800) / 60);
+  // Actual workout analytics calculations
+  const totalWorkouts = userWorkouts.length;
+  const totalMinutes = userWorkouts.reduce((acc, w) => acc + Number(w.duration || 0), 0);
+  const totalHours = Number((totalMinutes / 60).toFixed(1));
+  const last7Cutoff = new Date();
+  last7Cutoff.setDate(last7Cutoff.getDate() - 7);
+  const cutoffStr = last7Cutoff.toISOString().split('T')[0];
+  const weeklySessionsCount = userWorkouts.filter((w) => (w.date || '') >= cutoffStr).length;
 
   // Format line chart data
   const chartData = useMemo(() => {
-    return progressHistory.map((p) => ({
-      date: p.date.substring(5), // MM-DD
+    return sortedProgress.map((p) => ({
+      date: (p.date || '').substring(5) || p.date, // MM-DD
       weight: p.weight,
       bodyFat: p.bodyFat,
       waist: p.waist
     }));
-  }, [progressHistory]);
+  }, [sortedProgress]);
 
   const handleDelete = (id, date) => {
     if (window.confirm(`Delete progress record from ${date}?`)) {
@@ -92,7 +99,7 @@ export const Progress = () => {
             fontSize: '0.8rem'
           }}
         >
-          <p style={{ fontWeight: 700, color: '#fff', marginBottom: '4px' }}>Date: {label}</p>
+          <p style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: '4px' }}>Date: {label}</p>
           {payload.map((entry, index) => (
             <p key={index} style={{ color: entry.color, margin: 0 }}>
               {entry.name}: <strong>{entry.value} {entry.name.includes('weight') ? 'kg' : entry.name.includes('bodyFat') ? '%' : 'cm'}</strong>
@@ -144,7 +151,13 @@ export const Progress = () => {
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Current Weight</div>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                {currentWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                {currentWeight !== null ? (
+                  <>
+                    {currentWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>No data</span>
+                )}
               </div>
             </div>
           </div>
@@ -158,7 +171,13 @@ export const Progress = () => {
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Starting Weight</div>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                {startingWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                {startingWeight !== null ? (
+                  <>
+                    {startingWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>No data</span>
+                )}
               </div>
             </div>
           </div>
@@ -172,7 +191,13 @@ export const Progress = () => {
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Target Weight</div>
               <div style={{ fontSize: '1.5rem', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                {targetWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                {targetWeight !== null ? (
+                  <>
+                    {targetWeight} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>Not set</span>
+                )}
               </div>
             </div>
           </div>
@@ -185,8 +210,14 @@ export const Progress = () => {
             </div>
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>Net Change</div>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: '#34D399' }}>
-                {weightChange} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: weightChange !== null ? '#34D399' : 'var(--text-muted)' }}>
+                {weightChange !== null ? (
+                  <>
+                    {weightChange > 0 ? `+${weightChange}` : weightChange} <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>kg</span>
+                  </>
+                ) : (
+                  <span style={{ fontSize: '1rem' }}>No data</span>
+                )}
               </div>
             </div>
           </div>
@@ -199,25 +230,57 @@ export const Progress = () => {
         <ChartCard
           title="Weight Trajectory Over Time"
           icon={TrendingDown}
-          subtitle={`Current: ${currentWeight} kg vs Target: ${targetWeight} kg`}
+          subtitle={
+            currentWeight !== null
+              ? `Current: ${currentWeight} kg${targetWeight !== null ? ` vs Target: ${targetWeight} kg` : ''}`
+              : 'Record your weight measurements to track changes over time'
+          }
         >
-          <ResponsiveContainer width="100%" height={260}>
-            <LineChart data={chartData} margin={{ top: 15, right: 20, left: -20, bottom: 5 }}>
-              <XAxis dataKey="date" stroke="var(--text-muted)" fontSize={12} tickLine={false} />
-              <YAxis domain={['dataMin - 1', 'dataMax + 1']} stroke="var(--text-muted)" fontSize={12} tickLine={false} />
-              <Tooltip content={<CustomTooltip />} />
-              <ReferenceLine y={targetWeight} label="Target" stroke="#10B981" strokeDasharray="3 3" />
-              <Line
-                type="monotone"
-                dataKey="weight"
-                name="Weight"
-                stroke="var(--primary-teal)"
-                strokeWidth={3}
-                dot={{ r: 5, fill: '#16B8B0' }}
-                activeDot={{ r: 8 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          {chartData.length === 0 ? (
+            <div
+              style={{
+                height: '260px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+                gap: '8px',
+                background: 'var(--bg-card-secondary)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px dashed var(--border-color)',
+                padding: '20px'
+              }}
+            >
+              <Scale size={28} color="var(--primary-teal)" style={{ opacity: 0.7 }} />
+              <p style={{ margin: 0, fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.9rem' }}>
+                No progress data available yet.
+              </p>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Click "Record Measurements" to log your starting weight.
+              </span>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={chartData} margin={{ top: 15, right: 20, left: -20, bottom: 5 }}>
+                <XAxis dataKey="date" stroke="var(--text-muted)" fontSize={12} tickLine={false} />
+                <YAxis domain={['dataMin - 1', 'dataMax + 1']} stroke="var(--text-muted)" fontSize={12} tickLine={false} />
+                <Tooltip content={<CustomTooltip />} />
+                {targetWeight !== null && (
+                  <ReferenceLine y={targetWeight} label="Target" stroke="#10B981" strokeDasharray="3 3" />
+                )}
+                <Line
+                  type="monotone"
+                  dataKey="weight"
+                  name="Weight"
+                  stroke="var(--primary-teal)"
+                  strokeWidth={3}
+                  dot={{ r: 5, fill: '#16B8B0' }}
+                  activeDot={{ r: 8 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </ChartCard>
 
         {/* Workout Analytics Summary */}
@@ -239,17 +302,19 @@ export const Progress = () => {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Weekly Frequency</span>
-              <strong style={{ fontSize: '1.1rem', color: 'var(--color-orange)' }}>4.6 sessions / wk</strong>
+              <strong style={{ fontSize: '1.1rem', color: 'var(--color-orange)' }}>{weeklySessionsCount} sessions / wk</strong>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Active Day Streak</span>
-              <strong style={{ fontSize: '1.1rem', color: 'var(--color-pink)' }}>{user?.streak || 24} Days 🔥</strong>
+              <strong style={{ fontSize: '1.1rem', color: 'var(--color-pink)' }}>{user?.streak ?? 0} Days 🔥</strong>
             </div>
           </div>
 
           <div style={{ marginTop: '16px', background: 'var(--bg-card-secondary)', padding: '12px', borderRadius: 'var(--radius-md)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-            ✓ Consistent caloric deficit maintained. Target projection on track for December 2026.
+            {totalWorkouts > 0
+              ? `✓ ${totalWorkouts} workout session${totalWorkouts === 1 ? '' : 's'} logged in your personal training history.`
+              : 'Log workouts and body measurements to track your consistency.'}
           </div>
         </div>
       </div>
@@ -264,41 +329,51 @@ export const Progress = () => {
           <div className="glass-card" style={{ padding: '16px', textAlign: 'center' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Body Fat</span>
             <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--primary-teal)', fontFamily: 'var(--font-heading)' }}>
-              {latest.bodyFat}%
+              {latest?.bodyFat ? `${latest.bodyFat}%` : '—'}
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#34D399' }}>-3.4% overall</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {latest?.bodyFat ? 'Latest recorded' : 'Not recorded'}
+            </span>
           </div>
 
           <div className="glass-card" style={{ padding: '16px', textAlign: 'center' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Chest</span>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff', fontFamily: 'var(--font-heading)' }}>
-              {latest.chest} cm
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>
+              {latest?.chest ? `${latest.chest} cm` : '—'}
             </div>
-            <span style={{ fontSize: '0.72rem', color: 'var(--color-sky)' }}>+1.0 cm hypertrophy</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {latest?.chest ? 'Latest recorded' : 'Not recorded'}
+            </span>
           </div>
 
           <div className="glass-card" style={{ padding: '16px', textAlign: 'center' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Waist</span>
             <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-orange)', fontFamily: 'var(--font-heading)' }}>
-              {latest.waist} cm
+              {latest?.waist ? `${latest.waist} cm` : '—'}
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#34D399' }}>-5.5 cm reduction</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {latest?.waist ? 'Latest recorded' : 'Not recorded'}
+            </span>
           </div>
 
           <div className="glass-card" style={{ padding: '16px', textAlign: 'center' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Hips</span>
-            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#fff', fontFamily: 'var(--font-heading)' }}>
-              {latest.hips} cm
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>
+              {latest?.hips ? `${latest.hips} cm` : '—'}
             </div>
-            <span style={{ fontSize: '0.72rem', color: '#34D399' }}>-3.0 cm reduction</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {latest?.hips ? 'Latest recorded' : 'Not recorded'}
+            </span>
           </div>
 
           <div className="glass-card" style={{ padding: '16px', textAlign: 'center' }}>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Arms</span>
             <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-pink)', fontFamily: 'var(--font-heading)' }}>
-              {latest.arms} cm
+              {latest?.arms ? `${latest.arms} cm` : '—'}
             </div>
-            <span style={{ fontSize: '0.72rem', color: 'var(--color-pink)' }}>+1.0 cm density</span>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              {latest?.arms ? 'Latest recorded' : 'Not recorded'}
+            </span>
           </div>
         </div>
       </section>
@@ -328,30 +403,38 @@ export const Progress = () => {
               </tr>
             </thead>
             <tbody>
-              {progressHistory.map((row) => (
-                <tr key={row.id}>
-                  <td style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{row.date}</td>
-                  <td style={{ fontWeight: 700, color: 'var(--primary-teal)' }}>{row.weight} kg</td>
-                  <td>{row.bodyFat ? `${row.bodyFat}%` : '—'}</td>
-                  <td>{row.chest ? `${row.chest} cm` : '—'}</td>
-                  <td>{row.waist ? `${row.waist} cm` : '—'}</td>
-                  <td>{row.hips ? `${row.hips} cm` : '—'}</td>
-                  <td>{row.arms ? `${row.arms} cm` : '—'}</td>
-                  <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {row.notes || '—'}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(row.id, row.date)}
-                      style={{ padding: '6px', color: '#EF4444' }}
-                      title="Delete log"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+              {sortedProgress.length === 0 ? (
+                <tr>
+                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '28px' }}>
+                    No measurement logs recorded yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                sortedProgress.map((row) => (
+                  <tr key={row.id || row._id}>
+                    <td style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{row.date}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--primary-teal)' }}>{row.weight} kg</td>
+                    <td>{row.bodyFat ? `${row.bodyFat}%` : '—'}</td>
+                    <td>{row.chest ? `${row.chest} cm` : '—'}</td>
+                    <td>{row.waist ? `${row.waist} cm` : '—'}</td>
+                    <td>{row.hips ? `${row.hips} cm` : '—'}</td>
+                    <td>{row.arms ? `${row.arms} cm` : '—'}</td>
+                    <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {row.notes || '—'}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(row.id || row._id, row.date)}
+                        style={{ padding: '6px', color: '#EF4444' }}
+                        title="Delete log"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

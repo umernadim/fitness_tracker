@@ -54,6 +54,8 @@ const updateUserProfile = async (req, res, next) => {
       bio,
       avatar,
       profilePicture,
+      dailyTracking,
+      dailyTargets,
       preferences,
       reminders,
       membership,
@@ -75,35 +77,95 @@ const updateUserProfile = async (req, res, next) => {
     }
 
     if (name) user.name = name.trim();
-    if (gender) user.gender = gender;
-    if (dateOfBirth || dob) {
-      user.dateOfBirth = dateOfBirth || dob;
-      user.dob = dateOfBirth || dob;
+    if (gender !== undefined) user.gender = gender || null;
+    if (dateOfBirth !== undefined || dob !== undefined) {
+      const resolvedDob = dateOfBirth !== undefined ? dateOfBirth : dob;
+      user.dateOfBirth = resolvedDob || null;
+      user.dob = resolvedDob || null;
     }
-    if (height !== undefined) user.height = Number(height);
-    if (weight !== undefined) user.weight = Number(weight);
-    if (startingWeight !== undefined) user.startingWeight = Number(startingWeight);
-    if (targetWeight !== undefined) user.targetWeight = Number(targetWeight);
-    if (bodyFat !== undefined) user.bodyFat = Number(bodyFat);
-    if (bio !== undefined) user.bio = bio;
-    if (avatar || profilePicture) {
-      user.avatar = avatar || profilePicture;
-      user.profilePicture = avatar || profilePicture;
+    if (height !== undefined) {
+      user.height = height === '' || height === null ? null : Number(height);
+    }
+    if (weight !== undefined) {
+      const nextWeight = weight === '' || weight === null ? null : Number(weight);
+      user.weight = nextWeight;
+      if (nextWeight !== null && (user.startingWeight === null || user.startingWeight === undefined)) {
+        user.startingWeight = nextWeight;
+      }
+    }
+    if (startingWeight !== undefined) {
+      user.startingWeight =
+        startingWeight === '' || startingWeight === null ? null : Number(startingWeight);
+    }
+    if (targetWeight !== undefined) {
+      user.targetWeight =
+        targetWeight === '' || targetWeight === null ? null : Number(targetWeight);
+    }
+    if (bodyFat !== undefined) {
+      user.bodyFat = bodyFat === '' || bodyFat === null ? null : Number(bodyFat);
+    }
+    if (bio !== undefined) user.bio = bio ?? '';
+    if (avatar !== undefined || profilePicture !== undefined) {
+      const nextPhoto = avatar !== undefined ? avatar || null : profilePicture || null;
+      user.avatar = nextPhoto;
+      user.profilePicture = nextPhoto;
     }
     if (membership) user.membership = membership;
 
+    // Update user-specific daily activity tracking (steps, water, heartRate, sleepMinutes)
+    if (dailyTracking) {
+      const today = new Date().toISOString().split('T')[0];
+      const currentObj = user.dailyTracking?.toObject
+        ? user.dailyTracking.toObject()
+        : user.dailyTracking || {};
+      const base =
+        currentObj.date === today
+          ? currentObj
+          : {
+              date: today,
+              steps: 0,
+              waterMl: 0,
+              heartRate: null,
+              heartRateHistory: [],
+              sleepMinutes: null,
+            };
+
+      user.dailyTracking = {
+        ...base,
+        ...dailyTracking,
+        date: dailyTracking.date || today,
+      };
+    }
+
+    // Update configurable daily targets
+    if (dailyTargets) {
+      const currentTargets = user.dailyTargets?.toObject
+        ? user.dailyTargets.toObject()
+        : user.dailyTargets || {};
+      user.dailyTargets = {
+        ...currentTargets,
+        ...dailyTargets,
+      };
+    }
+
     // Deep merge or update preferences
     if (preferences) {
+      const currentPrefs = user.preferences?.toObject
+        ? user.preferences.toObject()
+        : user.preferences || {};
       user.preferences = {
-        ...user.preferences,
+        ...currentPrefs,
         ...preferences,
       };
     }
 
     // Update reminders
     if (reminders) {
+      const currentReminders = user.reminders?.toObject
+        ? user.reminders.toObject()
+        : user.reminders || {};
       user.reminders = {
-        ...user.reminders,
+        ...currentReminders,
         ...reminders,
       };
     }

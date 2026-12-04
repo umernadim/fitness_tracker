@@ -29,11 +29,16 @@ const createProgress = async (req, res, next) => {
       date: date || new Date().toISOString().split('T')[0],
     });
 
-    // Also update user profile current weight and bodyFat
-    await User.findByIdAndUpdate(req.user._id, {
+    // Also update user profile current weight, startingWeight (if unset), and bodyFat
+    const currentUser = await User.findById(req.user._id);
+    const updatePayload = {
       weight: Number(weight),
       ...(bodyFat ? { bodyFat: Number(bodyFat) } : {}),
-    });
+    };
+    if (currentUser && (currentUser.startingWeight === null || currentUser.startingWeight === undefined)) {
+      updatePayload.startingWeight = Number(weight);
+    }
+    await User.findByIdAndUpdate(req.user._id, updatePayload);
 
     res.status(201).json({
       success: true,
@@ -194,11 +199,16 @@ const getProgressSummary = async (req, res, next) => {
     });
 
     const startingWeight =
-      records.length > 0 ? records[0].weight : (user ? user.startingWeight || user.weight : 0);
+      records.length > 0
+        ? (user?.startingWeight ?? records[0].weight)
+        : (user?.startingWeight ?? user?.weight ?? null);
     const currentWeight =
-      records.length > 0 ? records[records.length - 1].weight : (user ? user.weight : 0);
-    const targetWeight = user ? user.targetWeight || 70 : 70;
-    const weightChange = Number((currentWeight - startingWeight).toFixed(1));
+      records.length > 0 ? records[records.length - 1].weight : (user?.weight ?? null);
+    const targetWeight = user?.targetWeight ?? null;
+    const weightChange =
+      currentWeight !== null && startingWeight !== null
+        ? Number((currentWeight - startingWeight).toFixed(1))
+        : null;
 
     const weightHistory = records.map((r) => ({
       date: r.date,

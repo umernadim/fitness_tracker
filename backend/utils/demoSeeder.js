@@ -23,6 +23,8 @@ const ensureDemoUser = async () => {
 
     console.log(`[DemoSeeder] Seeding initial demo account for: ${demoEmail}...`);
 
+    const today = new Date().toISOString().split('T')[0];
+
     const demoUser = await User.create({
       name: 'Alex Rivera',
       email: demoEmail,
@@ -40,9 +42,22 @@ const ensureDemoUser = async () => {
       profilePicture: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
       membership: 'PRO Elite',
       streak: 24,
+      dailyTracking: {
+        date: today,
+        steps: 8432,
+        waterMl: 2250,
+        heartRate: 72,
+        heartRateHistory: [
+          { time: '06:00', hr: 64 },
+          { time: '09:00', hr: 85 },
+          { time: '12:00', hr: 78 },
+          { time: '15:00', hr: 138 },
+          { time: '18:00', hr: 92 },
+          { time: '21:00', hr: 72 },
+        ],
+        sleepMinutes: 465,
+      },
     });
-
-    const today = new Date().toISOString().split('T')[0];
 
     // Seed initial demo workouts
     await Workout.insertMany([

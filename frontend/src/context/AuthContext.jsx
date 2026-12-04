@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { initialUser } from '../data/mockData';
 import { getStorageItem, setStorageItem, removeStorageItem } from '../utils/localStorage';
 import { authService } from '../services/authService';
 import { userService } from '../services/userService';
@@ -11,7 +10,7 @@ const STORAGE_KEY_TOKEN = 'fitnexus_token';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    return getStorageItem(STORAGE_KEY_AUTH, initialUser);
+    return getStorageItem(STORAGE_KEY_AUTH, null);
   });
 
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
@@ -109,6 +108,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       removeStorageItem(STORAGE_KEY_AUTH);
       localStorage.removeItem(STORAGE_KEY_TOKEN);
+      setUser(null);
       setIsAuthenticated(false);
     }
   };
@@ -123,10 +123,13 @@ export const AuthProvider = ({ children }) => {
         return { success: true, user: res.user };
       }
     } catch (err) {
+      if (err.response) {
+        throw err;
+      }
       console.warn('[AuthContext] Profile update failed online, falling back to local storage:', err);
-      // Fallback update
+      // Fallback update for offline mode
       setUser((prev) => {
-        const updated = { ...prev, ...updatedFields };
+        const updated = { ...(prev || {}), ...updatedFields };
         setStorageItem(STORAGE_KEY_AUTH, updated);
         return updated;
       });

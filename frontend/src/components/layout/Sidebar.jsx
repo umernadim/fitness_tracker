@@ -32,6 +32,7 @@ export const Sidebar = ({
   const navigate = useNavigate();
   const { logout } = useAuth();
   const { unreadNotificationsCount } = useFitness();
+  const effectiveCollapsed = isCollapsed && !isMobileOpen;
 
   // Submenu expansion states
   const [workoutExpanded, setWorkoutExpanded] = useState(
@@ -52,7 +53,7 @@ export const Sidebar = ({
 
   return (
     <aside
-      className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${
+      className={`sidebar ${effectiveCollapsed ? 'collapsed' : ''} ${
         isMobileOpen ? 'mobile-open' : ''
       }`}
     >
@@ -66,7 +67,7 @@ export const Sidebar = ({
           <div className="brand-icon-box">
             <Zap size={22} fill="currentColor" />
           </div>
-          {!isCollapsed && (
+          {!effectiveCollapsed && (
             <div className="brand-text">
               Fit<span>Nexus</span>
             </div>
@@ -77,9 +78,9 @@ export const Sidebar = ({
           type="button"
           className="sidebar-toggle-btn"
           onClick={onToggleCollapse}
-          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={effectiveCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
-          {isCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          {effectiveCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
 
@@ -109,7 +110,7 @@ export const Sidebar = ({
               location.pathname.startsWith('/workouts') ? 'active' : ''
             }`}
             onClick={() => {
-              if (isCollapsed) onToggleCollapse();
+              if (effectiveCollapsed) onToggleCollapse();
               setWorkoutExpanded(prev => !prev);
             }}
             title="Workout"
@@ -118,14 +119,14 @@ export const Sidebar = ({
               <Dumbbell size={20} />
               <span className="nav-label">Workout</span>
             </div>
-            {!isCollapsed && (
+            {!effectiveCollapsed && (
               <span className="nav-arrow">
                 {workoutExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               </span>
             )}
           </div>
 
-          {!isCollapsed && workoutExpanded && (
+          {!effectiveCollapsed && workoutExpanded && (
             <div className="nav-submenu">
               <NavLink
                 to="/workouts"
@@ -153,7 +154,7 @@ export const Sidebar = ({
               location.pathname.startsWith('/diet') ? 'active' : ''
             }`}
             onClick={() => {
-              if (isCollapsed) onToggleCollapse();
+              if (effectiveCollapsed) onToggleCollapse();
               setDietExpanded(prev => !prev);
             }}
             title="Diet Plan"
@@ -162,14 +163,14 @@ export const Sidebar = ({
               <Utensils size={20} />
               <span className="nav-label">Diet Plan</span>
             </div>
-            {!isCollapsed && (
+            {!effectiveCollapsed && (
               <span className="nav-arrow">
                 {dietExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
               </span>
             )}
           </div>
 
-          {!isCollapsed && dietExpanded && (
+          {!effectiveCollapsed && dietExpanded && (
             <div className="nav-submenu">
               <NavLink
                 to="/diet"
@@ -320,7 +321,7 @@ export const Sidebar = ({
       </nav>
 
       {/* Premium Membership Card at Bottom */}
-      {!isCollapsed && (
+      {!effectiveCollapsed && (
         <div className="sidebar-footer">
           <div className="pro-card">
             <span className="pro-badge">

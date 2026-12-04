@@ -24,7 +24,21 @@ const formatUserResponse = (user) => {
     avatar: user.avatar,
     profilePicture: user.profilePicture,
     membership: user.membership,
-    streak: user.streak,
+    streak: user.streak ?? 0,
+    dailyTracking: user.dailyTracking || {
+      date: new Date().toISOString().split('T')[0],
+      steps: 0,
+      waterMl: 0,
+      heartRate: null,
+      heartRateHistory: [],
+      sleepMinutes: null,
+    },
+    dailyTargets: user.dailyTargets || {
+      steps: 10000,
+      waterMl: 3000,
+      calories: 2400,
+      workoutMins: 45,
+    },
     reminders: user.reminders,
     preferences: user.preferences,
     createdAt: user.createdAt,
@@ -65,14 +79,32 @@ const register = async (req, res, next) => {
       });
     }
 
-    // Create user
+    // Create user with empty personal profile & zero initial fitness tracking
+    const today = new Date().toISOString().split('T')[0];
     const user = await User.create({
       name: name.trim(),
       email: email.toLowerCase().trim(),
       password,
-      gender: gender || 'Male',
-      dateOfBirth: dateOfBirth || dob || '1996-05-14',
-      dob: dateOfBirth || dob || '1996-05-14',
+      gender: gender || null,
+      dateOfBirth: dateOfBirth || dob || null,
+      dob: dateOfBirth || dob || null,
+      height: null,
+      weight: null,
+      startingWeight: null,
+      targetWeight: null,
+      bodyFat: null,
+      bio: '',
+      avatar: null,
+      profilePicture: null,
+      streak: 0,
+      dailyTracking: {
+        date: today,
+        steps: 0,
+        waterMl: 0,
+        heartRate: null,
+        heartRateHistory: [],
+        sleepMinutes: null,
+      },
     });
 
     const token = generateToken(user._id);

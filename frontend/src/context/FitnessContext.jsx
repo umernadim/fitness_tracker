@@ -1,23 +1,19 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   initialWorkouts,
-  initialUserWorkouts,
   initialFoodCatalog,
-  initialLoggedMeals,
-  initialGoals,
-  initialSchedules,
-  initialProgressHistory,
-  initialNotifications,
-  initialMetrics,
   initialNutritionGoals,
 } from '../data/mockData';
-import { getStorageItem, setStorageItem } from '../utils/localStorage';
+import { getStorageItem, setStorageItem, removeStorageItem } from '../utils/localStorage';
+import { useAuth } from './AuthContext';
 import { workoutService } from '../services/workoutService';
 import { nutritionService } from '../services/nutritionService';
 import { goalService } from '../services/goalService';
 import { scheduleService } from '../services/scheduleService';
 import { progressService } from '../services/progressService';
 import { notificationService } from '../services/notificationService';
+import { dashboardService } from '../services/dashboardService';
+import { userService } from '../services/userService';
 
 const FitnessContext = createContext();
 
@@ -32,56 +28,112 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'fitnexus_notifications',
   METRICS: 'fitnexus_metrics',
   NUTRITION_GOALS: 'fitnexus_nutrition_goals',
+  ACTIVE_USER_ID: 'fitnexus_active_user_id',
+};
+
+const getTodayStr = () => new Date().toISOString().split('T')[0];
+
+const createEmptyMetrics = (targets = {}, tracking = null) => {
+  const today = getTodayStr();
+  const isTodayTracking = tracking && (!tracking.date || tracking.date === today);
+  const steps = isTodayTracking ? Number(tracking.steps || 0) : 0;
+  const waterMl = isTodayTracking ? Number(tracking.waterMl || 0) : 0;
+  const heartRate = isTodayTracking ? (tracking.heartRate ?? null) : null;
+  const heartRateHistory =
+    isTodayTracking && Array.isArray(tracking.heartRateHistory)
+      ? tracking.heartRateHistory
+      : [];
+  const sleepMinutes = isTodayTracking ? (tracking.sleepMinutes ?? null) : null;
+
+  const stepsGoal = Number(targets?.steps || 10000);
+  const waterGoal = Number(targets?.waterMl || 3000);
+  const calorieGoal = Number(targets?.calories || 2400);
+
+  const stepsPct = stepsGoal > 0 ? Math.round((steps / stepsGoal) * 100) : 0;
+  const waterPct = waterGoal > 0 ? Math.round((waterMl / waterGoal) * 100) : 0;
+
+  return {
+    steps: {
+      current: steps,
+      goal: stepsGoal,
+      caloriesBurned: Math.round(steps * 0.045),
+      distanceKm: Number((steps * 0.00075).toFixed(2)),
+      trend: steps > 0 ? `${stepsPct}% of daily target` : '0% of daily target',
+    },
+    water: {
+      current: waterMl,
+      goal: waterGoal,
+      unit: 'ml',
+      glasses: Math.round(waterMl / 250),
+      targetGlasses: Math.round(waterGoal / 250),
+      trend: waterMl > 0 ? `${waterPct}% of daily target` : 'Start tracking your water intake',
+    },
+    calories: {
+      consumed: 0,
+      target: calorieGoal,
+      burned: 0,
+      remaining: calorieGoal,
+      net: 0,
+    },
+    heartRate: {
+      current: heartRate,
+      unit: 'BPM',
+      resting: heartRate,
+      peak:
+        heartRateHistory.length > 0
+          ? Math.max(...heartRateHistory.map((h) => Number(h.hr || 0)))
+          : heartRate,
+      status: heartRate ? 'Optimal Resting' : 'No heart rate data available',
+      sparkline: heartRateHistory,
+    },
+    sleepMinutes,
+  };
 };
 
 export const FitnessProvider = ({ children }) => {
-  // 1. Workouts catalog
+  const { user, isAuthenticated } = useAuth();
+  const activeUserId = user?._id || user?.id || null;
+
+  // 1. Workouts discovery catalog (shared library)
   const [workouts, setWorkouts] = useState(() =>
     getStorageItem(STORAGE_KEYS.WORKOUTS, initialWorkouts)
   );
 
-  // 2. User logged workout sessions (Workout Management)
-  const [userWorkouts, setUserWorkouts] = useState(() =>
-    getStorageItem(STORAGE_KEYS.USER_WORKOUTS, initialUserWorkouts)
-  );
+  // 2. User-specific logged workout sessions (starts empty; loaded from MongoDB per user)
+  const [userWorkouts, setUserWorkouts] = useState([]);
 
-  // 3. Food Catalog & Meals
-  const [foodCatalog, setFoodCatalog] = useState(() =>
+  // 3. Food Catalog (shared library) & User-specific Meals
+  const [foodCatalog] = useState(() =>
     getStorageItem(STORAGE_KEYS.FOOD_CATALOG, initialFoodCatalog)
   );
 
-  const [loggedMeals, setLoggedMeals] = useState(() =>
-    getStorageItem(STORAGE_KEYS.LOGGED_MEALS, initialLoggedMeals)
-  );
+  const [loggedMeals, setLoggedMeals] = useState([]);
 
   const [nutritionGoals, setNutritionGoals] = useState(() =>
     getStorageItem(STORAGE_KEYS.NUTRITION_GOALS, initialNutritionGoals)
   );
 
-  // 4. Goals
-  const [goals, setGoals] = useState(() =>
-    getStorageItem(STORAGE_KEYS.GOALS, initialGoals)
-  );
+  // 4. User-specific Goals
+  const [goals, setGoals] = useState([]);
 
-  // 5. Schedules
-  const [schedules, setSchedules] = useState(() =>
-    getStorageItem(STORAGE_KEYS.SCHEDULES, initialSchedules)
-  );
+  // 5. User-specific Schedules
+  const [schedules, setSchedules] = useState([]);
 
-  // 6. Progress History
-  const [progressHistory, setProgressHistory] = useState(() =>
-    getStorageItem(STORAGE_KEYS.PROGRESS, initialProgressHistory)
-  );
+  // 6. User-specific Progress History
+  const [progressHistory, setProgressHistory] = useState([]);
 
-  // 7. Notifications
-  const [notifications, setNotifications] = useState(() =>
-    getStorageItem(STORAGE_KEYS.NOTIFICATIONS, initialNotifications)
-  );
+  // 7. User-specific Notifications
+  const [notifications, setNotifications] = useState([]);
 
-  // 8. Live Metrics (Steps, Water, Heart Rate, Calories)
-  const [metrics, setMetrics] = useState(() =>
-    getStorageItem(STORAGE_KEYS.METRICS, initialMetrics)
-  );
+  // 8. User-specific Live Metrics (Steps, Water, Heart Rate, Calories, Sleep)
+  const [metrics, setMetrics] = useState(() => createEmptyMetrics());
+  const metricsRef = useRef(metrics);
+  useEffect(() => {
+    metricsRef.current = metrics;
+  }, [metrics]);
+
+  // Aggregated dashboard payload from /api/dashboard
+  const [dashboardData, setDashboardData] = useState(null);
 
   // 9. Modals / Interactive Active Items
   const [selectedWorkout, setSelectedWorkout] = useState(null);
@@ -91,6 +143,39 @@ export const FitnessProvider = ({ children }) => {
   // Loading state
   const [isDataLoading, setIsDataLoading] = useState(false);
 
+  const applyDashboardMetrics = useCallback((dash) => {
+    if (!dash) return;
+    setMetrics((prev) => {
+      const next = createEmptyMetrics(dash.dailyTargets, dash.dailyTracking);
+      const consumed = Number(dash.nutrition?.todayCalories ?? prev.calories.consumed ?? 0);
+      const target = Number(dash.dailyTargets?.calories ?? next.calories.target ?? 2400);
+      next.calories = {
+        ...next.calories,
+        consumed,
+        target,
+        remaining: Math.max(0, target - consumed),
+      };
+      metricsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const refreshDashboard = useCallback(async () => {
+    const token = localStorage.getItem('fitnexus_token');
+    if (!token) return null;
+    try {
+      const dashRes = await dashboardService.getDashboardData();
+      if (dashRes?.data) {
+        setDashboardData(dashRes.data);
+        applyDashboardMetrics(dashRes.data);
+        return dashRes.data;
+      }
+    } catch (err) {
+      console.warn('[FitnessContext] Dashboard refresh notice:', err.message);
+    }
+    return null;
+  }, [applyDashboardMetrics]);
+
   // Fetch initial live data from backend for logged in user
   const fetchBackendData = useCallback(async () => {
     const token = localStorage.getItem('fitnexus_token');
@@ -98,68 +183,137 @@ export const FitnessProvider = ({ children }) => {
 
     setIsDataLoading(true);
     try {
-      // 1. Fetch user workouts
-      const wkRes = await workoutService.getWorkouts().catch(() => null);
-      if (wkRes?.data && wkRes.data.length > 0) {
+      const [wkRes, mealRes, goalRes, schRes, progRes, notifRes, dashRes] = await Promise.all([
+        workoutService.getWorkouts().catch(() => null),
+        nutritionService.getMeals().catch(() => null),
+        goalService.getGoals().catch(() => null),
+        scheduleService.getSchedules().catch(() => null),
+        progressService.getProgress().catch(() => null),
+        notificationService.getNotifications().catch(() => null),
+        dashboardService.getDashboardData().catch(() => null),
+      ]);
+
+      if (wkRes && Array.isArray(wkRes.data)) {
         setUserWorkouts(wkRes.data);
+      } else {
+        setUserWorkouts([]);
       }
 
-      // 2. Fetch logged meals
-      const mealRes = await nutritionService.getMeals().catch(() => null);
-      if (mealRes?.data && mealRes.data.length > 0) {
+      if (mealRes && Array.isArray(mealRes.data)) {
         setLoggedMeals(mealRes.data);
+      } else {
+        setLoggedMeals([]);
       }
 
-      // 3. Fetch goals
-      const goalRes = await goalService.getGoals().catch(() => null);
-      if (goalRes?.data && goalRes.data.length > 0) {
+      if (goalRes && Array.isArray(goalRes.data)) {
         setGoals(goalRes.data);
+      } else {
+        setGoals([]);
       }
 
-      // 4. Fetch schedules
-      const schRes = await scheduleService.getSchedules().catch(() => null);
-      if (schRes?.data && schRes.data.length > 0) {
+      if (schRes && Array.isArray(schRes.data)) {
         setSchedules(schRes.data);
+      } else {
+        setSchedules([]);
       }
 
-      // 5. Fetch progress history
-      const progRes = await progressService.getProgress().catch(() => null);
-      if (progRes?.data && progRes.data.length > 0) {
+      if (progRes && Array.isArray(progRes.data)) {
         setProgressHistory(progRes.data);
+      } else {
+        setProgressHistory([]);
       }
 
-      // 6. Fetch notifications
-      const notifRes = await notificationService.getNotifications().catch(() => null);
-      if (notifRes?.data && notifRes.data.length > 0) {
+      if (notifRes && Array.isArray(notifRes.data)) {
         setNotifications(notifRes.data);
+      } else {
+        setNotifications([]);
+      }
+
+      if (dashRes?.data) {
+        setDashboardData(dashRes.data);
+        applyDashboardMetrics(dashRes.data);
+      } else {
+        setDashboardData(null);
       }
     } catch (err) {
       console.warn('[FitnessContext] Backend fetch notice:', err.message);
     } finally {
       setIsDataLoading(false);
     }
-  }, []);
+  }, [applyDashboardMetrics]);
 
-  // Fetch from backend on load and when token is available
+  // Synchronize user-scoped data whenever authenticated user changes or logs out
   useEffect(() => {
+    if (!isAuthenticated || !activeUserId) {
+      setUserWorkouts([]);
+      setLoggedMeals([]);
+      setGoals([]);
+      setSchedules([]);
+      setProgressHistory([]);
+      setNotifications([]);
+      setDashboardData(null);
+      const empty = createEmptyMetrics();
+      setMetrics(empty);
+      metricsRef.current = empty;
+      removeStorageItem(STORAGE_KEYS.USER_WORKOUTS);
+      removeStorageItem(STORAGE_KEYS.LOGGED_MEALS);
+      removeStorageItem(STORAGE_KEYS.GOALS);
+      removeStorageItem(STORAGE_KEYS.SCHEDULES);
+      removeStorageItem(STORAGE_KEYS.PROGRESS);
+      removeStorageItem(STORAGE_KEYS.NOTIFICATIONS);
+      removeStorageItem(STORAGE_KEYS.METRICS);
+      removeStorageItem(STORAGE_KEYS.ACTIVE_USER_ID);
+      return;
+    }
+
+    const previousUserId = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER_ID);
+    if (previousUserId !== String(activeUserId)) {
+      setUserWorkouts([]);
+      setLoggedMeals([]);
+      setGoals([]);
+      setSchedules([]);
+      setProgressHistory([]);
+      setNotifications([]);
+      setDashboardData(null);
+      const initialForUser = createEmptyMetrics();
+      setMetrics(initialForUser);
+      metricsRef.current = initialForUser;
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_USER_ID, String(activeUserId));
+    }
+
     fetchBackendData();
-  }, [fetchBackendData]);
+  }, [isAuthenticated, activeUserId, fetchBackendData]);
 
-  // Local storage persistence effects
+  // Local storage persistence effects for shared catalog & authenticated user cache
   useEffect(() => { setStorageItem(STORAGE_KEYS.WORKOUTS, workouts); }, [workouts]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.USER_WORKOUTS, userWorkouts); }, [userWorkouts]);
   useEffect(() => { setStorageItem(STORAGE_KEYS.FOOD_CATALOG, foodCatalog); }, [foodCatalog]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.LOGGED_MEALS, loggedMeals); }, [loggedMeals]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.GOALS, goals); }, [goals]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.SCHEDULES, schedules); }, [schedules]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.PROGRESS, progressHistory); }, [progressHistory]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.NOTIFICATIONS, notifications); }, [notifications]);
-  useEffect(() => { setStorageItem(STORAGE_KEYS.METRICS, metrics); }, [metrics]);
   useEffect(() => { setStorageItem(STORAGE_KEYS.NUTRITION_GOALS, nutritionGoals); }, [nutritionGoals]);
+  useEffect(() => {
+    if (!isAuthenticated || !activeUserId) return;
+    setStorageItem(STORAGE_KEYS.USER_WORKOUTS, userWorkouts);
+    setStorageItem(STORAGE_KEYS.LOGGED_MEALS, loggedMeals);
+    setStorageItem(STORAGE_KEYS.GOALS, goals);
+    setStorageItem(STORAGE_KEYS.SCHEDULES, schedules);
+    setStorageItem(STORAGE_KEYS.PROGRESS, progressHistory);
+    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, notifications);
+    setStorageItem(STORAGE_KEYS.METRICS, metrics);
+  }, [
+    isAuthenticated,
+    activeUserId,
+    userWorkouts,
+    loggedMeals,
+    goals,
+    schedules,
+    progressHistory,
+    notifications,
+    metrics,
+  ]);
 
-  // Derived live nutrition totals
+  // Derived today's live nutrition totals
   const nutritionTotals = useMemo(() => {
-    return loggedMeals.reduce(
+    const today = getTodayStr();
+    const todaysMeals = loggedMeals.filter((meal) => !meal.date || meal.date === today);
+    return todaysMeals.reduce(
       (acc, meal) => ({
         calories: acc.calories + Number(meal.calories || 0),
         protein: acc.protein + Number(meal.protein || 0),
@@ -170,7 +324,7 @@ export const FitnessProvider = ({ children }) => {
     );
   }, [loggedMeals]);
 
-  // Sync calories in metrics when meals change
+  // Sync calories in metrics when today's meals change
   useEffect(() => {
     setMetrics((prev) => ({
       ...prev,
@@ -212,6 +366,7 @@ export const FitnessProvider = ({ children }) => {
           message: `${res.data.workoutName || 'New Session'} has been added to your training history.`,
           icon: 'Dumbbell',
         });
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -223,7 +378,8 @@ export const FitnessProvider = ({ children }) => {
       ...workoutData,
       id: `uwk-${Date.now()}`,
       _id: `uwk-${Date.now()}`,
-      date: workoutData.date || new Date().toISOString().split('T')[0],
+      date: workoutData.date || getTodayStr(),
+      completed: workoutData.completed !== undefined ? workoutData.completed : true,
     };
     setUserWorkouts((prev) => [item, ...prev]);
     addNotification({
@@ -242,6 +398,7 @@ export const FitnessProvider = ({ children }) => {
         setUserWorkouts((prev) =>
           prev.map((w) => (w._id === id || w.id === id ? res.data : w))
         );
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -256,6 +413,9 @@ export const FitnessProvider = ({ children }) => {
   const deleteUserWorkout = async (id) => {
     try {
       await workoutService.deleteWorkout(id);
+      setUserWorkouts((prev) => prev.filter((w) => w.id !== id && w._id !== id));
+      refreshDashboard();
+      return;
     } catch (err) {
       console.warn('[FitnessContext] Backend deleteWorkout failed, deleting locally:', err);
     }
@@ -274,6 +434,7 @@ export const FitnessProvider = ({ children }) => {
           message: `Added ${mealData.name || mealData.foodName} (${mealData.calories} kcal) to today's diet log.`,
           icon: 'Utensils',
         });
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -284,6 +445,7 @@ export const FitnessProvider = ({ children }) => {
       ...mealData,
       id: `log-${Date.now()}`,
       _id: `log-${Date.now()}`,
+      date: mealData.date || getTodayStr(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
     setLoggedMeals((prev) => [item, ...prev]);
@@ -303,6 +465,7 @@ export const FitnessProvider = ({ children }) => {
         setLoggedMeals((prev) =>
           prev.map((m) => (m._id === id || m.id === id ? res.data : m))
         );
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -317,6 +480,9 @@ export const FitnessProvider = ({ children }) => {
   const deleteLoggedMeal = async (id) => {
     try {
       await nutritionService.deleteMeal(id);
+      setLoggedMeals((prev) => prev.filter((m) => m.id !== id && m._id !== id));
+      refreshDashboard();
+      return;
     } catch (err) {
       console.warn('[FitnessContext] Backend deleteMeal failed, deleting locally:', err);
     }
@@ -335,6 +501,7 @@ export const FitnessProvider = ({ children }) => {
           message: `Target for ${goalData.title}: ${goalData.target || goalData.targetValue} ${goalData.unit}.`,
           icon: 'Target',
         });
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -364,6 +531,7 @@ export const FitnessProvider = ({ children }) => {
         setGoals((prev) =>
           prev.map((g) => (g._id === id || g.id === id ? res.data : g))
         );
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -423,6 +591,9 @@ export const FitnessProvider = ({ children }) => {
   const deleteGoal = async (id) => {
     try {
       await goalService.deleteGoal(id);
+      setGoals((prev) => prev.filter((g) => g.id !== id && g._id !== id));
+      refreshDashboard();
+      return;
     } catch (err) {
       console.warn('[FitnessContext] Backend deleteGoal failed, deleting locally:', err);
     }
@@ -505,6 +676,9 @@ export const FitnessProvider = ({ children }) => {
   const deleteSchedule = async (id) => {
     try {
       await scheduleService.deleteSchedule(id);
+      setSchedules((prev) => prev.filter((s) => s.id !== id && s._id !== id));
+      refreshDashboard();
+      return;
     } catch (err) {
       console.warn('[FitnessContext] Backend deleteSchedule failed, deleting locally:', err);
     }
@@ -516,13 +690,16 @@ export const FitnessProvider = ({ children }) => {
     try {
       const res = await progressService.createProgress(recordData);
       if (res?.data) {
-        setProgressHistory((prev) => [res.data, ...prev]);
+        setProgressHistory((prev) =>
+          [...prev, res.data].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        );
         addNotification({
           type: 'milestone',
           title: 'Progress Recorded!',
           message: `Logged new weight: ${recordData.weight} kg on ${recordData.date || 'today'}.`,
           icon: 'TrendingUp',
         });
+        refreshDashboard();
         return res.data;
       }
     } catch (err) {
@@ -533,9 +710,11 @@ export const FitnessProvider = ({ children }) => {
       ...recordData,
       id: `prog-${Date.now()}`,
       _id: `prog-${Date.now()}`,
-      date: recordData.date || new Date().toISOString().split('T')[0],
+      date: recordData.date || getTodayStr(),
     };
-    setProgressHistory((prev) => [item, ...prev]);
+    setProgressHistory((prev) =>
+      [...prev, item].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+    );
     addNotification({
       type: 'milestone',
       title: 'Progress Recorded!',
@@ -548,36 +727,85 @@ export const FitnessProvider = ({ children }) => {
   const deleteProgressRecord = async (id) => {
     try {
       await progressService.deleteProgress(id);
+      setProgressHistory((prev) => prev.filter((p) => p.id !== id && p._id !== id));
+      refreshDashboard();
+      return;
     } catch (err) {
       console.warn('[FitnessContext] Backend deleteProgress failed, deleting locally:', err);
     }
     setProgressHistory((prev) => prev.filter((p) => p.id !== id && p._id !== id));
   };
 
-  // Metrics Quick Actions
-  const logWater = (amountMl = 250) => {
-    setMetrics((prev) => {
-      const newCurrent = prev.water.current + amountMl;
-      return {
-        ...prev,
-        water: {
-          ...prev.water,
-          current: newCurrent,
-          glasses: Math.round(newCurrent / 250),
-        },
-      };
-    });
+  // Metrics Quick Actions (persisted to MongoDB per authenticated user)
+  const logWater = async (amountMl = 250) => {
+    const prev = metricsRef.current;
+    const nextWater = Number(prev.water.current || 0) + Number(amountMl);
+    const goal = Number(prev.water.goal || 3000);
+    const pct = goal > 0 ? Math.round((nextWater / goal) * 100) : 0;
+
+    const updated = {
+      ...prev,
+      water: {
+        ...prev.water,
+        current: nextWater,
+        glasses: Math.round(nextWater / 250),
+        trend: nextWater > 0 ? `${pct}% of daily target` : 'Start tracking your water intake',
+      },
+    };
+    metricsRef.current = updated;
+    setMetrics(updated);
+
+    const token = localStorage.getItem('fitnexus_token');
+    if (token) {
+      try {
+        await userService.updateProfile({
+          dailyTracking: {
+            date: getTodayStr(),
+            steps: updated.steps.current,
+            waterMl: nextWater,
+          },
+        });
+        refreshDashboard();
+      } catch (err) {
+        console.warn('[FitnessContext] Failed to persist water intake:', err.message);
+      }
+    }
   };
 
-  const logSteps = (count = 500) => {
-    setMetrics((prev) => ({
+  const logSteps = async (count = 500) => {
+    const prev = metricsRef.current;
+    const nextSteps = Number(prev.steps.current || 0) + Number(count);
+    const goal = Number(prev.steps.goal || 10000);
+    const pct = goal > 0 ? Math.round((nextSteps / goal) * 100) : 0;
+
+    const updated = {
       ...prev,
       steps: {
         ...prev.steps,
-        current: prev.steps.current + count,
-        caloriesBurned: Math.round((prev.steps.current + count) * 0.045),
+        current: nextSteps,
+        caloriesBurned: Math.round(nextSteps * 0.045),
+        distanceKm: Number((nextSteps * 0.00075).toFixed(2)),
+        trend: nextSteps > 0 ? `${pct}% of daily target` : '0% of daily target',
       },
-    }));
+    };
+    metricsRef.current = updated;
+    setMetrics(updated);
+
+    const token = localStorage.getItem('fitnexus_token');
+    if (token) {
+      try {
+        await userService.updateProfile({
+          dailyTracking: {
+            date: getTodayStr(),
+            steps: nextSteps,
+            waterMl: updated.water.current,
+          },
+        });
+        refreshDashboard();
+      } catch (err) {
+        console.warn('[FitnessContext] Failed to persist steps:', err.message);
+      }
+    }
   };
 
   // Notifications Actions
@@ -698,6 +926,8 @@ export const FitnessProvider = ({ children }) => {
         setActiveSession,
 
         // Data refresh
+        dashboardData,
+        refreshDashboard,
         fetchBackendData,
         isDataLoading,
       }}

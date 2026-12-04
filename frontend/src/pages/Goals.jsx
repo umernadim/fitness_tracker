@@ -214,7 +214,7 @@ export const Goals = () => {
                   <div style={{ margin: '14px 0 8px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '6px' }}>
                       <span style={{ color: 'var(--text-secondary)' }}>
-                        Current: <strong style={{ color: '#fff' }}>{goal.current} {goal.unit}</strong>
+                        Current: <strong style={{ color: 'var(--text-primary)' }}>{goal.current} {goal.unit}</strong>
                       </span>
                       <span style={{ color: 'var(--text-secondary)' }}>
                         Target: <strong style={{ color: 'var(--primary-teal)' }}>{goal.target} {goal.unit}</strong>

@@ -112,7 +112,7 @@ export const DietPlan = () => {
           />
           <div>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Daily Calories</span>
-            <div style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: '#fff', lineHeight: 1.1 }}>
+            <div style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--text-primary)', lineHeight: 1.1 }}>
               {nutritionTotals.calories}
               <span style={{ fontSize: '0.95rem', fontWeight: 500, color: 'var(--text-muted)', marginLeft: '4px' }}>
                 / {nutritionGoals.calories.target} kcal
